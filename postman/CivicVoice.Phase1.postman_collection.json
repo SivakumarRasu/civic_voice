@@ -1,0 +1,41 @@
+{
+  "info": {
+    "name": "CivicVoice Phase 1 - Host Health",
+    "description": "Health checks for the Phase 1 gateway and service host scaffolds. Business API routes are not implemented yet.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gatewayUrl", "value": "http://localhost:5001" },
+    { "key": "grievanceUrl", "value": "http://localhost:5002" },
+    { "key": "departmentUrl", "value": "http://localhost:5003" },
+    { "key": "statusUrl", "value": "http://localhost:5004" },
+    { "key": "mcpUrl", "value": "http://localhost:5006" }
+  ],
+  "item": [
+    {
+      "name": "Gateway health",
+      "request": { "method": "GET", "url": "{{gatewayUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns healthy', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.text()).to.eql('Healthy');", "});"] } }]
+    },
+    {
+      "name": "Grievance API health",
+      "request": { "method": "GET", "url": "{{grievanceUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns healthy', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.text()).to.eql('Healthy');", "});"] } }]
+    },
+    {
+      "name": "Department API health",
+      "request": { "method": "GET", "url": "{{departmentUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns healthy', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.text()).to.eql('Healthy');", "});"] } }]
+    },
+    {
+      "name": "Status API health",
+      "request": { "method": "GET", "url": "{{statusUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns healthy', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.text()).to.eql('Healthy');", "});"] } }]
+    },
+    {
+      "name": "MCP host health",
+      "request": { "method": "GET", "url": "{{mcpUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns healthy', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.text()).to.eql('Healthy');", "});"] } }]
+    }
+  ]
+}

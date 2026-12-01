@@ -21,8 +21,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CivicVoice.Application\CivicVoice.Application.csproj" />
-    <ProjectReference Include="..\CivicVoice.Domain\CivicVoice.Domain.csproj" />
+    <ProjectReference Include="..\..\src\CivicVoice.Application\CivicVoice.Application.csproj" />
+    <ProjectReference Include="..\..\src\CivicVoice.Domain\CivicVoice.Domain.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,149 @@
+# CivicVoice Codespaces Setup
+
+This guide covers the M1 MVC application and the Phase 1 .NET 10 service-host scaffolds. The APIs do not yet contain business endpoints or service-owned databases.
+
+## Recommended Codespaces machine
+
+Use at least **4 cores and 16 GB RAM** for the complete stack. SQL Server, the MVC application, and optional local-cloud or messaging services can exceed the capacity of smaller instances. Start only the services required for the phase being developed. Changing a Codespaces machine type can affect billing; select a larger type yourself only after reviewing the cost.
+
+The workspace used to prepare this configuration reports Linux x86_64, 2 cores, 7.8 GiB RAM, and approximately 15 GiB free disk space. This is below the recommended size.
+
+## Included tools
+
+The devcontainer is based on the official .NET 10 devcontainer image and adds:
+
+- Docker CLI and Compose v2 via the official `docker-outside-of-docker` devcontainer feature.
+- Azure CLI and GitHub CLI via official devcontainer features.
+- Node.js LTS for Azure Functions Core Tools v4.
+- `dotnet-ef` 10.0.0, Microsoft SQL command-line tools 18, and SQLPackage.
+- VS Code C# Dev Kit, GitHub Copilot, GitHub Copilot Chat, and SQL Server extensions.
+
+The feature identifiers were checked against the official `devcontainers/features` repository. Azure Functions Core Tools is installed by `.devcontainer/setup.sh`; there is no official Azure Functions Core Tools feature at the feature identifier checked for this setup.
+
+## Secrets and local environment
+
+Never commit `.env`, connection strings containing passwords, JWT signing keys, Azure credentials, Service Bus keys, or Storage account keys. `.env` is ignored by Git; `.env.example` contains placeholders only.
+
+For Codespaces, create a repository or organization secret named `MSSQL_SA_PASSWORD` with a unique, strong development password, then rebuild the container so Compose can use it. Do not change the machine type as part of this step.
+
+For local Compose use:
+
+```bash
+cp .env.example .env
+# Edit .env and set MSSQL_SA_PASSWORD to a strong development-only password.
+```
+
+The MVC application's connection string is supplied through Compose as `ConnectionStrings__DefaultConnection`. When running outside Compose, provide a complete connection string through that environment variable. The server name must be reachable from the process (`sqlserver` from the Compose network, or `localhost` when SQL Server is reachable on the same host).
+
+Other integrations should be configured with Codespaces secrets or environment variables only when needed. The example names in `.env.example` are not active M1 requirements.
+
+## SQL Server and EF Core
+
+Compose uses Microsoft's `mcr.microsoft.com/mssql/server:2022-latest` Developer image, accepts its EULA with `ACCEPT_EULA=Y`, and requires the `MSSQL_SA_PASSWORD` environment variable. SQL data persists in the named `mssql-data` volume. SQL Server is not published to a host port or Codespaces forwarded port; app containers connect using `sqlserver:1433`.
+
+The Compose default preserves the existing M1 database name, `CivicVoiceDb`. `CIVICVOICE_DATABASE` changes the database used by the M1 MVC app; changing it does not copy data. EF Core migrations remain in `src/CivicVoice.Infrastructure/Migrations`; they are not replaced or removed. The future service databases may be provisioned separately as `CivicVoiceGrievanceDB`, `CivicVoiceDepartmentDB`, and `CivicVoiceStatusDB`; Phase 1 API hosts do not connect to these databases. M1 currently uses one `CivicVoiceDbContext` and one migration set.
+
+The devcontainer waits for SQL Server's TCP port health check before starting the application container. After connecting to the devcontainer, apply the existing migration with:
+
+```bash
+dotnet ef database update \
+  --project src/CivicVoice.Infrastructure \
+  --startup-project src/CivicVoice.MVC
+```
+
+`src/CivicVoice.MVC` also calls the existing initializer on startup, which runs `MigrateAsync()` and seeds demo data. The initializer currently logs and catches migration/seed failures, so check application logs rather than treating a running web process alone as proof that the database is ready.
+
+Existing SQL scripts under `src/CivicVoice.Infrastructure/Sql` and `.devcontainer/mssql` are retained. The current M1 initializer does not automatically apply all custom SQL objects; do not run scripts against a database until you have reviewed their intended order and verified the target database. The new API hosts do not connect to this database; separate service databases and data migrations are follow-on work.
+
+## Build, tests, and run
+
+From the repository root in the devcontainer:
+
+```bash
+dotnet restore CivicVoice.slnx
+dotnet build CivicVoice.slnx
+dotnet test tests/CivicVoice.Tests/CivicVoice.Tests.csproj
+dotnet run --project src/CivicVoice.MVC/CivicVoice.MVC.csproj
+```
+
+The gateway and service hosts can be started individually with `dotnet run --project` and the matching project path under `src/`. Local development ports are reserved in each project's `Properties/launchSettings.json`; service-host endpoints are infrastructure-only in this phase.
+
+The MVC HTTP launch profile binds to `0.0.0.0:5000`, which is reachable through Codespaces forwarding. The Codespaces proxy provides the forwarded HTTPS URL; the application itself listens on HTTP inside the private development container. Do not publish database, Redis, internal API, or privileged MCP ports.
+
+To start services directly from the repository root after setting `.env`:
+
+```bash
+docker compose --env-file .env -f .devcontainer/docker-compose.yml up -d sqlserver
+docker compose --env-file .env -f .devcontainer/docker-compose.yml ps
+```
+
+Codespaces normally starts the configured `app` and its required `sqlserver` dependency when it creates the devcontainer. The database is not mapped to a public or forwarded port.
+
+## Optional local services
+
+These are opt-in Compose profiles and are not started by default:
+
+```bash
+docker compose --env-file .env -f .devcontainer/docker-compose.yml \
+  --profile local-cloud up -d redis azurite
+docker compose --env-file .env -f .devcontainer/docker-compose.yml \
+  --profile local-messaging up -d servicebus-emulator
+```
+
+Redis and Azurite use persistent local volumes. The Azure Service Bus emulator uses Microsoft's Linux container image and the checked-in sample namespace configuration; it is intended only for local testing, and emulator entities do not persist across its restarts. The emulator and its management endpoint are not published to the host. Containerized applications should use Compose service names (for example `redis`, `azurite`, and `servicebus-emulator`) rather than `localhost`.
+
+The MVC application contains the M1 business workflows. Phase 1 adds a YARP gateway, Grievance/Department/Status API host scaffolds, an Azure Functions isolated-worker health trigger, and an MCP host shell. The gateway/API/MCP hosts expose health checks; API OpenAPI documents are available only in Development. The MCP protocol and service business endpoints are not implemented yet. These forwarded ports remain private.
+
+## Forwarded ports
+
+| Port | Intended service | Current state |
+| --- | --- | --- |
+| 5000 | MVC application | M1 |
+| 5001 | YARP API gateway | Phase 1 scaffold |
+| 5002 | Grievance API | Health/OpenAPI scaffold |
+| 5003 | Department API | Health/OpenAPI scaffold |
+| 5004 | Status API | Health/OpenAPI scaffold |
+| 5005 | Auth API | Not created; M1 Identity remains in MVC |
+| 5006 | MCP server | Host shell; MCP protocol not implemented |
+| 5007 | MVC HTTPS profile | M1 alternate local profile |
+| 7071 | Azure Functions | Health-trigger scaffold |
+
+These ports are configured private. Use the HTTPS URL displayed in the Codespaces **Ports** view for browser access; do not hand-construct the forwarded URL. SQL Server (1433), Redis (6379), Azurite, and Service Bus are intentionally not forwarded.
+
+## Azure CLI authentication
+
+No Azure resources are created by this setup. For an interactive browser-capable terminal, use:
+
+```bash
+az login
+```
+
+If a browser cannot be opened, use the device-code flow:
+
+```bash
+az login --use-device-code
+```
+
+Complete authentication in the browser/device page shown by Azure CLI. Sign out with `az logout` when finished. Do not put access tokens or credentials in files or commit them. GitHub CLI authentication, if needed, can use `gh auth login --web`.
+
+## Compatibility findings
+
+- The projects target `net10.0`, matching the installed .NET 10 SDK and ASP.NET Core runtime; no framework upgrade was needed.
+- No .NET Framework, LocalDB, Windows Integrated Authentication, IIS Express, or Windows-only file path dependencies were found in project source/configuration.
+- The prior default SQL connection used `Trusted_Connection=True`; that Windows-authentication setting has been removed. Runtime connection details now come from environment configuration.
+- The previous devcontainer used SQL Server 2019 and embedded an `sa` password in both Compose and `devcontainer.json`; the replacement uses SQL Server 2022 and an environment secret.
+- GitHub Codespaces ports are HTTPS-forwarded by the Codespaces proxy. This application currently has no custom forwarded-header middleware because it does not generate absolute URLs from proxy headers; revisit that if an API, authentication callback, or secure-cookie flow depends on the externally forwarded scheme.
+- Running the full stack is not verified in the current workspace: its Docker CLI and Docker socket are absent. A process listens on local port 1433, but its identity and credentials are not available to this task; do not assume it is the configured SQL Server container.
+- With a deliberately unreachable database configured for an isolated HTTP check, `GET /Account/Login` returned HTTP 200. The database-dependent home page returned HTTP 500 in that check; no login submission or grievance workflow was attempted without the database.
+- Azure CLI, GitHub CLI, Azure Functions Core Tools, and SQL tools are configured for creation of the devcontainer. Their installation could not be verified in this already-running workspace because its configured devcontainer was not rebuilt.
+- Build restore reported existing transitive `System.Security.Cryptography.Pkcs` 9.0.4 and `System.Security.Cryptography.Xml` 9.0.0 vulnerability advisories. This environment task did not change application dependencies; review those advisories separately before production use.
+
+## Troubleshooting
+
+- **Compose says `MSSQL_SA_PASSWORD` is missing:** add it as a Codespaces secret and rebuild, or set it in an ignored local `.env`.
+- **Compose cannot find Docker:** use a Codespaces devcontainer rebuild with Docker-outside-of-Docker enabled. The current workspace has no Docker binary/socket, so containers cannot be started from it.
+- **SQL connection fails:** ensure `sqlserver` is healthy; use the Compose service DNS name from the app container and `localhost` only for a process in the same network namespace. Check the `ConnectionStrings__DefaultConnection` environment variable without printing its secret value.
+- **EF tool is missing:** run `bash .devcontainer/setup.sh`, or install `dotnet-ef` version 10.0.0 with `dotnet tool install --global dotnet-ef --version 10.0.0`.
+- **Port is not reachable:** confirm the process listens on `0.0.0.0` and the port is forwarded privately in the Codespaces Ports view.
+- **SQL volume needs to be reset:** named volumes preserve data. Do not remove the volume unless intentionally discarding the local database.
+- **Azure CLI login fails in a terminal:** retry with `az login --use-device-code`; no paid Azure resources are needed for local setup.

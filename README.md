@@ -16,32 +16,31 @@ Citizens can register municipal complaints regarding problems such as water leak
 
 ---
 
-## 🏗️ Clean Architecture Structure
+## 🏗️ Solution Structure
 
 ```
-CivicVoice/
-├── CivicVoice.Domain/              # Core Domain: Entities, Enums, and Domain Events (Zero dependencies)
-│   ├── Entities/                   # Ward, Department, Category, Grievance, Assignment, StatusHistory, Feedback
-│   ├── Enums/                      # GrievanceStatus (Submitted, Assigned, InProgress, Resolved, Rejected)
-│   └── Events/                     # GrievanceResolvedEvent & delegate
-├── CivicVoice.Application/         # Business Logic, DTOs, and Interfaces
-│   ├── Interfaces/                 # IRepository<T>, IGrievanceRepository, IServices, etc.
-│   ├── Services/                   # GrievanceService, FeedbackService, DepartmentService, WardService
-│   └── DTOs/                       # CreateGrievanceDto, ServiceResult<T>, DepartmentReportDto
-├── CivicVoice.Infrastructure/      # Data Access, EF Core 10, Migrations, Repositories, and SQL Objects
-│   ├── Data/                       # CivicVoiceDbContext, DbInitializer (Identity seeding)
-│   ├── Repositories/               # Repository<T>, GrievanceRepository, SpecializedRepositories
-│   ├── Migrations/                 # Code-first EF Core Migrations
-│   └── Sql/                        # vw_DepartmentSlaReport, usp_SearchGrievances, trg_GrievanceStatusHistory
-├── CivicVoice.Web/                 # ASP.NET Core MVC 10 Presentation Layer
-│   ├── Controllers/                # Home, Grievances, Officer, Commissioner, Feedback, Account, Validation
-│   ├── Views/                      # Razor Views with Bootstrap 5.3 & custom styling
-│   ├── ViewModels/                 # Input models with DataAnnotations & IValidatableObject
-│   ├── Filters/                    # AuditLoggingActionFilter (IAsyncActionFilter)
-│   └── Validation/                 # NotFutureDateAttribute, Remote Validation
-├── CivicVoice.Tests/               # Unit Testing Suite (xUnit, Moq)
-└── CivicVoice.slnx                 # Solution configuration
+src/
+├── CivicVoice.MVC/                         # Existing M1 MVC application and Identity sign-in
+├── CivicVoice.ApiGateway/                  # YARP edge gateway
+├── Services/
+│   ├── CivicVoice.Grievance.API/           # Grievance, attachment metadata, feedback, current state
+│   ├── CivicVoice.Department.API/          # Departments, categories, wards, routing, assignments
+│   └── CivicVoice.Status.API/              # Status history, SLA, escalations
+├── CivicVoice.Domain/                      # Existing M1 domain (MVC transition path)
+├── CivicVoice.Application/                 # Existing M1 application layer
+├── CivicVoice.Infrastructure/              # Existing M1 EF Core context and migrations
+├── CivicVoice.Shared/                      # Shared API hosting/error middleware only
+├── CivicVoice.Functions/                   # Azure Functions isolated-worker scaffold
+└── CivicVoice.MCP/                         # MCP host scaffold; protocol tools are not implemented yet
+tests/
+└── CivicVoice.Tests/                       # Existing M1 unit tests
+docs/                                        # Architecture, ownership, contracts, ADRs, and setup
+infrastructure/                              # Deployment/IaC decisions (service resources deferred)
+postman/                                     # Phase 1 host health-check collection
+CivicVoice.slnx
 ```
+
+Phase 1 establishes service boundaries and runnable host scaffolding while the existing MVC continues to use the M1 application and database. Service-owned entities and DbContexts are intentionally not shared or copied; service persistence and business endpoints are follow-on work. See [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md) for phase status and [docs/architecture/](docs/architecture/) for boundaries and decisions.
 
 ---
 
@@ -77,30 +76,7 @@ The database `CivicVoiceDb` includes all required native SQL Server objects:
 - .NET 10 SDK
 - SQL Server (Developer Edition or Express) running locally
 
-### 1. Build Solution
-```powershell
-dotnet build
-```
-
-### 2. Run Database Migrations & Apply Custom SQL
-```powershell
-dotnet ef database update --project CivicVoice.Infrastructure --startup-project CivicVoice.Web
-powershell -File "C:\Users\sivak\.gemini\antigravity-ide\brain\e53c6a53-4ee1-4bcc-a739-dcebcdd42b02\scratch\apply_sql.ps1"
-```
-*(Note: `CivicVoice.Web` also automatically executes `DbInitializer.SeedAsync()` upon startup to ensure tables and demo users are present).*
-
-### 3. Run Web Application
-```powershell
-cd CivicVoice.Web
-dotnet run
-```
-Then navigate to: `https://localhost:7187` or `http://localhost:5187` (check terminal output for exact assigned port).
-
-### 4. Execute Unit Tests
-```powershell
-dotnet test
-```
-**Results:** 21 passing tests, 0 failures.
+For Linux and GitHub Codespaces setup, environment variables, SQL Server, and run instructions, see [docs/CODESPACES_SETUP.md](docs/CODESPACES_SETUP.md).
 
 ---
 

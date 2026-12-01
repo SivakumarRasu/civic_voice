@@ -1,0 +1,12 @@
+using CivicVoice.Shared.Hosting;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddCivicVoiceApi();
+builder.Services.AddReverseProxy()
+    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+
+var app = builder.Build();
+app.UseCivicVoiceApiInfrastructure();
+app.MapControllers();
+app.MapReverseProxy();
+app.Run();
