@@ -1,7 +1,7 @@
 using CivicVoice.Shared.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddCivicVoiceApi();
+builder.Services.AddCivicVoiceApi(builder.Configuration);
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 

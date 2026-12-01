@@ -1,6 +1,6 @@
 # CivicVoice Codespaces Setup
 
-This guide covers the M1 MVC application and the Phase 1 .NET 10 service-host scaffolds. The APIs do not yet contain business endpoints or service-owned databases.
+This guide covers the M1 MVC application and the Phase 2 .NET 10 Grievance, Department, and Status APIs with independent SQL Server databases. Functions and MCP remain scaffolds.
 
 ## Recommended Codespaces machine
 
@@ -33,15 +33,15 @@ cp .env.example .env
 # Edit .env and set MSSQL_SA_PASSWORD to a strong development-only password.
 ```
 
-The MVC application's connection string is supplied through Compose as `ConnectionStrings__DefaultConnection`. When running outside Compose, provide a complete connection string through that environment variable. The server name must be reachable from the process (`sqlserver` from the Compose network, or `localhost` when SQL Server is reachable on the same host).
+The MVC application's connection string is supplied through Compose as `ConnectionStrings__DefaultConnection`; the three APIs use `ConnectionStrings__GrievanceDatabase`, `ConnectionStrings__DepartmentDatabase`, and `ConnectionStrings__StatusDatabase`. Compose points them at separate databases on the same SQL Server instance. When running outside Compose, provide complete connection strings through those environment variables. The server name must be reachable from each process (`sqlserver` from the Compose network, or `localhost` when SQL Server is reachable on the same host).
 
-Other integrations should be configured with Codespaces secrets or environment variables only when needed. The example names in `.env.example` are not active M1 requirements.
+Set `JWT_SIGNING_KEY` and `CIVICVOICE_SERVICE_API_KEY` to separate random development secrets of at least 32 bytes before starting API hosts. They map to `Authentication__SigningKey` and `ServiceAuthentication__ApiKey`. Never use the example placeholders in a shared or production environment.
 
 ## SQL Server and EF Core
 
 Compose uses Microsoft's `mcr.microsoft.com/mssql/server:2022-latest` Developer image, accepts its EULA with `ACCEPT_EULA=Y`, and requires the `MSSQL_SA_PASSWORD` environment variable. SQL data persists in the named `mssql-data` volume. SQL Server is not published to a host port or Codespaces forwarded port; app containers connect using `sqlserver:1433`.
 
-The Compose default preserves the existing M1 database name, `CivicVoiceDb`. `CIVICVOICE_DATABASE` changes the database used by the M1 MVC app; changing it does not copy data. EF Core migrations remain in `src/CivicVoice.Infrastructure/Migrations`; they are not replaced or removed. The future service databases may be provisioned separately as `CivicVoiceGrievanceDB`, `CivicVoiceDepartmentDB`, and `CivicVoiceStatusDB`; Phase 1 API hosts do not connect to these databases. M1 currently uses one `CivicVoiceDbContext` and one migration set.
+The Compose default preserves the existing M1 database name, `CivicVoiceDb`. `CIVICVOICE_DATABASE` changes the database used by the M1 MVC app; changing it does not copy data. M1 EF Core migrations remain in `src/CivicVoice.Infrastructure/Migrations`; they are not replaced or removed. The APIs use separate `CivicVoiceGrievanceDB`, `CivicVoiceDepartmentDB`, and `CivicVoiceStatusDB` databases, each with its own DbContext and migrations. Do not point service connection strings at the M1 database.
 
 The devcontainer waits for SQL Server's TCP port health check before starting the application container. After connecting to the devcontainer, apply the existing migration with:
 
@@ -53,7 +53,7 @@ dotnet ef database update \
 
 `src/CivicVoice.MVC` also calls the existing initializer on startup, which runs `MigrateAsync()` and seeds demo data. The initializer currently logs and catches migration/seed failures, so check application logs rather than treating a running web process alone as proof that the database is ready.
 
-Existing SQL scripts under `src/CivicVoice.Infrastructure/Sql` and `.devcontainer/mssql` are retained. The current M1 initializer does not automatically apply all custom SQL objects; do not run scripts against a database until you have reviewed their intended order and verified the target database. The new API hosts do not connect to this database; separate service databases and data migrations are follow-on work.
+Existing SQL scripts under `src/CivicVoice.Infrastructure/Sql` and `.devcontainer/mssql` are retained. The current M1 initializer does not automatically apply all custom SQL objects; do not run scripts against a database until you have reviewed their intended order and verified the target database. The APIs apply their own migrations on startup. M1 data has not been imported; see [the non-destructive import plan](architecture/M1_DATA_IMPORT_PLAN.md) before planning any migration.
 
 ## Build, tests, and run
 
@@ -62,11 +62,22 @@ From the repository root in the devcontainer:
 ```bash
 dotnet restore CivicVoice.slnx
 dotnet build CivicVoice.slnx
-dotnet test tests/CivicVoice.Tests/CivicVoice.Tests.csproj
+dotnet test CivicVoice.slnx
 dotnet run --project src/CivicVoice.MVC/CivicVoice.MVC.csproj
 ```
 
-The gateway and service hosts can be started individually with `dotnet run --project` and the matching project path under `src/`. Local development ports are reserved in each project's `Properties/launchSettings.json`; service-host endpoints are infrastructure-only in this phase.
+The gateway and service hosts can be started individually with `dotnet run --project` and the matching project path under `src/`. Configure the environment variables above first. API hosts apply migrations at startup; Development mode also adds service seed data.
+
+For a complete local API stack, start each process in a separate terminal:
+
+```bash
+dotnet run --project src/Services/CivicVoice.Department.API/CivicVoice.Department.API.csproj
+dotnet run --project src/Services/CivicVoice.Status.API/CivicVoice.Status.API.csproj
+dotnet run --project src/Services/CivicVoice.Grievance.API/CivicVoice.Grievance.API.csproj
+dotnet run --project src/CivicVoice.ApiGateway/CivicVoice.ApiGateway.csproj
+```
+
+In Compose, service-to-service URLs use the local defaults in API settings; override `DepartmentServiceUrl` and `StatusServiceUrl` if hosts run at different addresses. API business endpoints are available through the gateway under `/api/...` and `/api/v1/...`; internal service writes are not gateway routes. See the [API contract plan](architecture/API_CONTRACT_PLAN.md) for endpoint access rules.
 
 The MVC HTTP launch profile binds to `0.0.0.0:5000`, which is reachable through Codespaces forwarding. The Codespaces proxy provides the forwarded HTTPS URL; the application itself listens on HTTP inside the private development container. Do not publish database, Redis, internal API, or privileged MCP ports.
 
@@ -92,17 +103,17 @@ docker compose --env-file .env -f .devcontainer/docker-compose.yml \
 
 Redis and Azurite use persistent local volumes. The Azure Service Bus emulator uses Microsoft's Linux container image and the checked-in sample namespace configuration; it is intended only for local testing, and emulator entities do not persist across its restarts. The emulator and its management endpoint are not published to the host. Containerized applications should use Compose service names (for example `redis`, `azurite`, and `servicebus-emulator`) rather than `localhost`.
 
-The MVC application contains the M1 business workflows. Phase 1 adds a YARP gateway, Grievance/Department/Status API host scaffolds, an Azure Functions isolated-worker health trigger, and an MCP host shell. The gateway/API/MCP hosts expose health checks; API OpenAPI documents are available only in Development. The MCP protocol and service business endpoints are not implemented yet. These forwarded ports remain private.
+The M1 MVC application remains available while the service APIs implement Phase 2 workflows. The gateway and APIs expose health checks; API OpenAPI documents are available only in Development. Functions business triggers and the MCP protocol are not implemented. Keep these forwarded ports private.
 
 ## Forwarded ports
 
 | Port | Intended service | Current state |
 | --- | --- | --- |
 | 5000 | MVC application | M1 |
-| 5001 | YARP API gateway | Phase 1 scaffold |
-| 5002 | Grievance API | Health/OpenAPI scaffold |
-| 5003 | Department API | Health/OpenAPI scaffold |
-| 5004 | Status API | Health/OpenAPI scaffold |
+| 5001 | YARP API gateway | Phase 2 business routes |
+| 5002 | Grievance API | Grievance business API |
+| 5003 | Department API | Department/catalog/assignment API |
+| 5004 | Status API | Status history and SLA API |
 | 5005 | Auth API | Not created; M1 Identity remains in MVC |
 | 5006 | MCP server | Host shell; MCP protocol not implemented |
 | 5007 | MVC HTTPS profile | M1 alternate local profile |

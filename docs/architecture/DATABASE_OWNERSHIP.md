@@ -1,27 +1,96 @@
-# Database Ownership and Consistency
+# Database ownership and consistency
 
-## Ownership
+## Database boundaries and sources of truth
 
-Each service is the sole writer and source of truth for its owned records. Cross-service references are scalar IDs, never EF navigation properties or shared EF entities.
+Each API owns one SQL Server database, an EF Core DbContext, its entities, and migration history. Cross-service data is represented by scalar IDs only.
 
-| Data | Source of truth | Cross-service references |
+| Database | Source-of-truth data | Local relationships |
 |---|---|---|
-| Grievances, grievance attachment metadata, feedback, and current grievance state | Grievance Service | `DepartmentId`, `CategoryId`, `WardId`, and status references are IDs |
-| Departments, categories, wards, assignments, and category-to-department routing rules | Department Service | `GrievanceId` is an ID |
-| Status history, SLA tracking, SLA policy records, and escalation history | Status Service | `GrievanceId`, `CategoryId`, and `DepartmentId` are IDs |
-| Users, roles, and authentication records | Existing MVC ASP.NET Core Identity store during M1 transition | A future auth integration uses a stable subject/user ID, not user-table joins |
-| Attachment binary content | Object/blob storage; metadata belongs to Grievance Service | Grievance attachment metadata holds a storage key |
+| `CivicVoiceGrievanceDB` | Grievances, attachment metadata, feedback, and current grievance state | Attachments reference grievances; feedback references grievances. Department, category, and ward are scalar IDs. |
+| `CivicVoiceDepartmentDB` | Departments, categories and their department/SLA mapping, wards, officer membership, assignments | Categories, memberships, and assignments reference local departments. Grievance IDs are scalar references. |
+| `CivicVoiceStatusDB` | Status history, SLA tracking projection, and escalation history | No cross-database foreign keys. Grievance, category, and department are scalar IDs. |
+| Existing `CivicVoiceDb` | M1 Identity users/roles and the complete transitional M1 model | M1 relationships remain intact until an explicit, verified cutover. No API service uses this DbContext. |
 
-The existing M1 `CivicVoiceDbContext` and its migrations still contain records from multiple future ownership areas. That is a temporary migration state, not permission for new APIs to share the context. Phase 1 does not create service databases, copy data, or alter the M1 schema. After service migration, each service gets its own database, DbContext, EF entities, and migration history. A service may use the same SQL Server instance, but it must use a separate database and credentials scoped to its own data.
+`Department.Category.DefaultSlaHours` is the policy source of truth. The due time calculated at grievance creation is authoritative on the Grievance record; Status Service keeps a local SLA projection copied from status events. Grievance Service owns current state; Status Service owns the immutable history and reporting projection. Attachment bytes remain in external/object storage; only metadata and a storage key are owned by Grievance Service.
 
-## Consistency plan
+No separate Auth API or Auth database is created. M1 ASP.NET Core Identity remains the identity source of truth in the existing M1 database. The MVC application issues short-lived API JWTs after its authenticated cookie/antiforgery flow; service APIs validate those tokens. This avoids creating a second user/role store during Phase 2.
 
-1. **Within a service:** make each business change and its outbox event atomic in that service's database.
-2. **Between services:** publish versioned domain events through Azure Service Bus from the outbox. Consumers persist their local projection/record and processed event ID in one local transaction, then acknowledge the message.
-3. **Retries and duplicates:** use stable event IDs, idempotent handlers, bounded retry, and a dead-letter queue with an operator-visible replay procedure. Consumers must tolerate at-least-once delivery.
-4. **Read-after-write:** the owning service is authoritative immediately. Other service views (for example status history after a grievance transition) are eventually consistent; APIs return the owner/resource version or timestamps so clients can communicate that state.
-5. **Synchronous requirements:** grievance submission may query Department Service for category routing. If that required lookup is unavailable, submission fails explicitly rather than persisting a guessed department. Do not use a distributed transaction.
-6. **Status lifecycle:** Grievance Service owns and atomically changes the current grievance state. It publishes the state-change event through its outbox. Status Service owns the immutable history, SLA timers, and escalation records generated from that event. A status-history outage must not cause the state change and event to be silently lost.
-7. **No cross-database reads/writes:** use service APIs or integration events. Store external IDs and, where necessary, event-time display snapshots rather than adding cross-service foreign keys or EF navigation properties.
+## Database diagram
 
-The outbox, broker subscriptions, service databases, replay operations, and consistency monitoring are architectural requirements for the data-migration phase; they are not implemented by the Phase 1 host scaffolds.
+```mermaid
+erDiagram
+  GRIEVANCE_DB {
+    int Grievances_Id PK
+    string CitizenId
+    int WardId
+    int CategoryId
+    int DepartmentId
+    int Status
+    datetime2 CreatedAtUtc
+    datetime2 DueAtUtc
+    rowversion RowVersion
+    long GrievanceAttachments_Id PK
+    int GrievanceAttachments_GrievanceId FK
+    long Feedback_Id PK
+    int Feedback_GrievanceId FK
+    string Feedback_CitizenId
+    uniqueidentifier OutboxMessages_Id PK
+  }
+  DEPARTMENT_DB {
+    int Departments_Id PK
+    string Departments_Name UK
+    int Categories_Id PK
+    int Categories_DepartmentId FK
+    int Categories_DefaultSlaHours
+    int Wards_Id PK
+    int OfficerDepartments_Id PK
+    int OfficerDepartments_DepartmentId FK
+    long Assignments_Id PK
+    int Assignments_DepartmentId FK
+    int Assignments_GrievanceId
+    uniqueidentifier Assignments_EventId UK
+  }
+  STATUS_DB {
+    int StatusHistory_Id PK
+    uniqueidentifier StatusHistory_EventId UK
+    int StatusHistory_GrievanceId
+    int SlaTracking_GrievanceId PK
+    int SlaTracking_DepartmentId
+    datetime2 SlaTracking_DeadlineUtc
+    int EscalationHistory_Id PK
+    uniqueidentifier EscalationHistory_EventId UK
+    int EscalationHistory_GrievanceId
+  }
+  M1_DB {
+    string AspNetUsers_Id PK
+    string AspNetRoles_Id PK
+    int M1_Grievances_Id
+  }
+  GRIEVANCE_DB ||--o{ GRIEVANCE_DB : "attachments and feedback; local FK"
+  DEPARTMENT_DB ||--o{ DEPARTMENT_DB : "category, membership and assignment; local FK"
+```
+
+The diagram deliberately shows no relationship line between service databases. The M1 database is shown separately because it remains intact during migration.
+
+## Constraints and operational configuration
+
+- Grievance uses a SQL Server `rowversion` for conditional status updates; feedback is unique per grievance/citizen and attachment storage keys are unique.
+- Department enforces unique department/category/ward names, unique officer membership per department, and unique assignment event IDs.
+- Status enforces unique history/escalation event IDs, one SLA projection per grievance, and indexes for grievance history and department/deadline/status reporting.
+- Service-owned timestamps are UTC `datetime2`; database relationships exist only within a service.
+- Development seed data is applied only in Development. APIs run EF migrations at startup; design-time factories also support `dotnet ef`.
+- Connection strings are supplied through `ConnectionStrings__GrievanceDatabase`, `ConnectionStrings__DepartmentDatabase`, and `ConnectionStrings__StatusDatabase`. The M1 app continues to use `ConnectionStrings__DefaultConnection`.
+- The initial migrations are `InitialGrievance`, `InitialDepartment`, and `InitialStatus`. They were applied to the three independent local databases during Phase 2 validation. No M1 database/schema migration was run.
+
+## Consistency and delivery
+
+1. Grievance Service calls Department Service for the route/SLA policy, then atomically persists the new grievance and its outbox messages.
+2. The Grievance outbox dispatcher sends versioned status and assignment contracts with `X-Service-Key`. The Status write and Department assignment/status synchronization endpoints require service authentication.
+3. Outbox events are at-least-once. Status history is deduplicated by event ID, assignment requests are deduplicated by event ID, and closing an already inactive assignment is idempotent. Consumers update only their local database.
+4. Grievance current state is immediately authoritative. Status history/SLA projections and assignment workload are eventually consistent while outbox delivery is pending.
+5. Delivery failures increment attempts and store `LastError`/`NextAttemptAtUtc`; retry delay grows exponentially to 256 seconds and retries continue. There is no broker, dead-letter queue, or operator replay UI in Phase 2. Operators need database/log monitoring until that operational surface is built.
+6. No distributed transaction or cross-database trigger is used. Existing M1 SQL scripts/triggers and database are retained; service-owned history is created from outbox events.
+
+## Non-destructive M1 migration
+
+See [the M1 data import and cutover plan](M1_DATA_IMPORT_PLAN.md). No M1 data has been copied or rewritten by Phase 2.

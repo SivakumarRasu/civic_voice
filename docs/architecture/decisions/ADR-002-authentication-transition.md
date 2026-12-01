@@ -1,6 +1,6 @@
-# ADR-002: Retain M1 Identity in MVC for Phase 1
+# ADR-002: Retain M1 Identity in MVC during service extraction
 
-- **Status:** Accepted for Phase 1; revisit before exposing service APIs
+- **Status:** Accepted for Phase 2; revisit before production deployment or user-store migration
 - **Date:** 2026-12-01
 
 ## Context
@@ -9,10 +9,11 @@ M1 uses ASP.NET Core Identity with MVC cookie authentication. Extracting users a
 
 ## Decision
 
-Do not create an Auth API in Phase 1. Keep the existing Identity store and cookie flow in MVC as the sole M1 identity source of truth. This is a migration decision, not a claim that the current demo password policy is production-ready. Service hosts currently have no business endpoints; before they accept protected traffic, define token validation, role/scope mapping, secret/key management, user migration or federation, and the MVC compatibility path.
+Do not create a separate Auth API or Auth database in Phase 2. Keep the existing Identity store and cookie flow in MVC as the identity source of truth. The authenticated MVC app issues a 15-minute JWT from an antiforgery-protected endpoint; APIs validate its issuer, audience, signature, lifetime, subject, and role claims. Internal service writes use a distinct `X-Service-Key` scheme. The signing key and service key are environment-provided and must each be at least 32 bytes. This is a transition boundary, not a claim that M1's demo password policy or symmetric-key deployment is production-ready.
 
 ## Consequences
 
-- Existing M1 login and role-protected screens are unchanged.
-- User and role records remain in the legacy M1 database until an explicit auth migration.
-- Gateway/API authorization is not considered complete for production. Business routes must not be exposed until the agreed auth policy is implemented and tested.
+- Existing M1 login and role-protected screens remain the login experience.
+- User and role records remain in the legacy M1 database until an explicit auth migration or federation decision.
+- Citizen ownership, officer department/assignment membership, and commissioner access are checked in service APIs. Gateway routes omit internal-only status writes and assignment synchronization.
+- Production still requires managed key rotation/storage, issuer/audience deployment configuration, rate limiting, audit policy, token revocation strategy, hardened M1 password policy, and a migration/federation plan. Do not expose development/demo credentials.

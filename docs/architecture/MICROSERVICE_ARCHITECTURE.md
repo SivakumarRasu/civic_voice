@@ -1,31 +1,31 @@
-# CivicVoice Phase 1 Architecture
+# CivicVoice Microservice Architecture
 
-## Scope and transition
+## Phase 2 scope and transition
 
-Phase 1 creates the solution and service-host boundaries; it does not migrate M1 workflows or data. The MVC app continues to use the existing Domain, Application, Infrastructure, `CivicVoiceDb`, migrations, and Identity setup so the M1 user experience remains available. The new API services currently expose host infrastructure only: `/health` and a development-only OpenAPI document. Domain routes and persistence are planned, not implemented.
+The M1 MVC application, Domain, Application, Infrastructure, existing `CivicVoiceDb`, migrations, and Identity remain available as a transitional monolith. Phase 2 adds business APIs and separate SQL Server databases for Grievance, Department, and Status. Service APIs own their DbContexts, entities, migrations, and local relationships; no service shares M1 EF entities or another service's database.
 
-`CivicVoice.Shared` contains only reusable API hosting infrastructure (JSON console logging setup, health/OpenAPI registration, and the shared exception handler). Domain entities, persistence models, repositories, DbContexts, and service DTOs belong to their owning service.
+M1 data has not been copied or modified. Keep M1 available until the non-destructive import/cutover gates in [the import plan](M1_DATA_IMPORT_PLAN.md) are met. M1 Identity remains the identity source; there is no separate Auth API. MVC issues short-lived JWTs for service APIs through an authenticated antiforgery-protected flow. Internal writes use a distinct service key.
 
-## Runtime and ownership diagram
+## Runtime and data ownership
 
 ```mermaid
 flowchart LR
     Citizen[Citizen / Officer / Commissioner]
-    MVC[CivicVoice.MVC<br/>M1 presentation + Identity]
-    LegacyDB[(CivicVoiceDb<br/>M1 transitional database)]
-    Gateway[CivicVoice.ApiGateway<br/>YARP]
-    Grievance[CivicVoice.Grievance.API]
-    Department[CivicVoice.Department.API]
-    Status[CivicVoice.Status.API]
-    GrievanceDB[(Grievance database)]
-    DepartmentDB[(Department database)]
-    StatusDB[(Status database)]
-    Bus[(Azure Service Bus<br/>planned domain events)]
-    Functions[CivicVoice.Functions]
-    MCP[CivicVoice.MCP<br/>host shell)]
+    MVC[CivicVoice.MVC<br/>M1 UI + ASP.NET Identity]
+    M1DB[(CivicVoiceDb<br/>M1 transitional)]
+    Gateway[CivicVoice.ApiGateway<br/>YARP :5001]
+    Grievance[CivicVoice.Grievance.API :5002]
+    Department[CivicVoice.Department.API :5003]
+    Status[CivicVoice.Status.API :5004]
+    GrievanceDB[(CivicVoiceGrievanceDB)]
+    DepartmentDB[(CivicVoiceDepartmentDB)]
+    StatusDB[(CivicVoiceStatusDB)]
+    Functions[CivicVoice.Functions :7071]
+    MCP[CivicVoice.MCP :5006]
+    Bus[(Azure Service Bus<br/>future transport)]
 
     Citizen --> MVC
-    MVC --> LegacyDB
+    MVC --> M1DB
     Citizen --> Gateway
     Gateway --> Grievance
     Gateway --> Department
@@ -33,58 +33,76 @@ flowchart LR
     Grievance --> GrievanceDB
     Department --> DepartmentDB
     Status --> StatusDB
-    Grievance -->|routing lookup by ID| Department
-    Grievance -.->|outbox events, planned| Bus
-    Department -.->|outbox events, planned| Bus
-    Bus -.->|consume, planned| Status
-    Bus -.->|consume, planned| Functions
-    MCP -.->|tools call approved APIs, planned| Gateway
+    Grievance -->|synchronous route and SLA lookup| Department
+    Grievance -.->|transactional outbox via authenticated HTTP| Status
+    Grievance -.->|assignment and completion events via authenticated HTTP| Department
+    Grievance -.->|future broker transport| Bus
+    Bus -.->|future consumers| Functions
+    MCP -.->|future approved tools| Gateway
 ```
 
-The database nodes and event flow are the target architecture, not resources provisioned by this phase. During the transition, the M1 database remains the only database in active use. The gateway's development routes are configured, but downstream business routes are not implemented yet.
+Database ownership:
+
+- **Grievance:** grievances, current state, photo metadata, feedback, and outbox.
+- **Department:** departments, categories/SLA policies, wards, officer membership, assignments, and routing.
+- **Status:** status history, SLA tracking projection, and escalation history.
+- **M1:** legacy user/role store and original monolithic data until explicit migration.
 
 ## Service dependency diagram
 
 ```mermaid
 flowchart TD
-    Client[Browser / external API client] --> MVC[CivicVoice.MVC]
+    Client[Browser / API client] --> MVC[CivicVoice.MVC]
     Client --> Gateway[CivicVoice.ApiGateway]
+    MVC -->|Identity cookie + antiforgery-protected short JWT| Gateway
     Gateway --> Grievance[CivicVoice.Grievance.API]
     Gateway --> Department[CivicVoice.Department.API]
     Gateway --> Status[CivicVoice.Status.API]
-    Grievance --> Department
-    Grievance -. publishes events .-> Bus[(Azure Service Bus)]
-    Department -. publishes events .-> Bus
-    Bus -. consumed by .-> Status
-    Bus -. consumed by .-> Functions[CivicVoice.Functions]
-    MCP[CivicVoice.MCP] -. future tool calls .-> Gateway
+
+    Grievance -->|route/SLA lookup| Department
+    Grievance -->|outbox: status + assignment events| Department
+    Grievance -->|outbox: history + SLA events| Status
+    Grievance --> GrievanceDB[(Grievance DB)]
+    Department --> DepartmentDB[(Department DB)]
+    Status --> StatusDB[(Status DB)]
 
     MVC --> M1App[CivicVoice.Application]
     M1App --> M1Domain[CivicVoice.Domain]
     M1App --> M1Infra[CivicVoice.Infrastructure]
-    MVC --> M1Infra
     M1Infra --> M1DB[(CivicVoiceDb)]
 
-    Grievance --> Shared[CivicVoice.Shared: hosting only]
+    Grievance --> Shared[CivicVoice.Shared: contracts, auth, hosting]
     Department --> Shared
     Status --> Shared
     Gateway --> Shared
-    MCP --> Shared
+
+    MCP[CivicVoice.MCP] -. future tools .-> Gateway
+    Functions[CivicVoice.Functions] -. future event consumers .-> Bus[(Azure Service Bus)]
 ```
 
-Only the Grievance service performs a synchronous service-to-service lookup (Department routing data) in the initial contract plan. Other cross-service updates use events. No service references another service's project or database. The legacy MVC references are transitional and will be removed only after feature parity and data migration are verified.
+The Phase 2 transactional outbox is delivered over authenticated HTTP and retried. Azure Service Bus is not wired into the runtime. Only Grievance Service performs the synchronous routing lookup; no API accesses another service database.
 
-## Local ports
+## API and security boundary
 
-| Component | Port | Phase 1 state |
+The gateway exposes approved public routes under `/api/...` and compatible `/api/v1/...` paths. Internal service-only endpoints (status history writes, assignment synchronization/lookups, and SLA escalation) are omitted from gateway routes. API hosts also enforce JWT role checks or the `X-Service-Key` service policy; gateway routing is not the authorization boundary.
+
+API contract paths, roles, validation and error semantics are maintained in [the API contract plan](API_CONTRACT_PLAN.md). JWT signing and service credentials are supplied through environment variables; never commit populated `.env` files.
+
+## Database model
+
+Each service has independent EF migrations and local foreign keys only. The detailed table diagram, constraints, consistency, and current outbox behavior are in [database ownership](DATABASE_OWNERSHIP.md). The M1 database remains untouched.
+
+## Local ports and runtime state
+
+| Component | Port | Phase 2 state |
 |---|---:|---|
-| MVC | 5000 (HTTP), 5007 (HTTPS profile) | M1 application |
-| API Gateway | 5001 | YARP routes configured |
-| Grievance API | 5002 | Host scaffold |
-| Department API | 5003 | Host scaffold |
-| Status API | 5004 | Host scaffold |
-| Auth API | 5005 | Not created; M1 Identity remains in MVC |
-| MCP | 5006 | Host shell; MCP protocol not implemented |
-| Azure Functions | 7071 | Isolated-worker health trigger scaffold |
+| MVC | 5000 (HTTP), 5007 (HTTPS profile) | M1 application and token bridge |
+| API Gateway | 5001 | YARP public routes |
+| Grievance API | 5002 | Business API, SQL database, migration and Development seed |
+| Department API | 5003 | Business API, SQL database, migration and Development seed |
+| Status API | 5004 | History/SLA API, SQL database, migration and Development seed |
+| Auth API | 5005 | Not created; M1 Identity is retained |
+| MCP | 5006 | Host shell; MCP protocol is not implemented |
+| Azure Functions | 7071 | Host scaffold; business/event consumers are not implemented |
 
-The APIs and gateway use `/health`. API hosts expose `/openapi/v1.json` only in Development. Production gateway destination hosts are configuration defaults and should be overridden for the deployment environment.
+APIs and gateway expose `/health`; API OpenAPI is available at `/openapi/v1.json` only in Development. For local startup, SQL configuration, keys, and test commands, see [Codespaces setup](../CODESPACES_SETUP.md).

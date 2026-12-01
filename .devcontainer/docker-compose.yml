@@ -10,6 +10,11 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://0.0.0.0:5000
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=${CIVICVOICE_DATABASE:-CivicVoiceDb};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
+      ConnectionStrings__GrievanceDatabase: "Server=sqlserver,1433;Database=CivicVoiceGrievanceDB;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
+      ConnectionStrings__DepartmentDatabase: "Server=sqlserver,1433;Database=CivicVoiceDepartmentDB;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
+      ConnectionStrings__StatusDatabase: "Server=sqlserver,1433;Database=CivicVoiceStatusDB;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
+      Authentication__SigningKey: ${JWT_SIGNING_KEY:-}
+      ServiceAuthentication__ApiKey: ${CIVICVOICE_SERVICE_API_KEY:-}
     depends_on:
       sqlserver:
         condition: service_healthy

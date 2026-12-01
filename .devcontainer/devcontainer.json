@@ -22,6 +22,7 @@
     5004,
     5005,
     5006,
+    5007,
     7071
   ],
   "portsAttributes": {
@@ -31,7 +32,7 @@
       "visibility": "private"
     },
     "5001": {
-      "label": "Ocelot Gateway",
+      "label": "YARP API Gateway",
       "onAutoForward": "notify",
       "visibility": "private"
     },
@@ -57,6 +58,11 @@
     },
     "5006": {
       "label": "MCP server",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5007": {
+      "label": "MVC HTTPS profile",
       "onAutoForward": "notify",
       "visibility": "private"
     },

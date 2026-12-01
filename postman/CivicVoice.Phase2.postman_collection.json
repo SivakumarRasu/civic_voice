@@ -1,0 +1,55 @@
+{
+  "info": {
+    "name": "CivicVoice Phase 2 - API Smoke Tests",
+    "description": "Health and public catalog/routing smoke tests for the Phase 2 gateway and APIs. Authenticated business workflows require a JWT; internal writes require the service key and are not routed by the gateway.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gatewayUrl", "value": "http://localhost:5001" },
+    { "key": "grievanceUrl", "value": "http://localhost:5002" },
+    { "key": "departmentUrl", "value": "http://localhost:5003" },
+    { "key": "statusUrl", "value": "http://localhost:5004" }
+  ],
+  "item": [
+    {
+      "name": "Gateway health",
+      "request": { "method": "GET", "url": "{{gatewayUrl}}/health" }
+    },
+    {
+      "name": "Grievance API health",
+      "request": { "method": "GET", "url": "{{grievanceUrl}}/health" }
+    },
+    {
+      "name": "Department API health",
+      "request": { "method": "GET", "url": "{{departmentUrl}}/health" }
+    },
+    {
+      "name": "Status API health",
+      "request": { "method": "GET", "url": "{{statusUrl}}/health" }
+    },
+    {
+      "name": "Departments through gateway",
+      "request": { "method": "GET", "url": "{{gatewayUrl}}/api/v1/departments" }
+    },
+    {
+      "name": "Categories through gateway",
+      "request": { "method": "GET", "url": "{{gatewayUrl}}/api/v1/categories" }
+    },
+    {
+      "name": "Wards through gateway",
+      "request": { "method": "GET", "url": "{{gatewayUrl}}/api/v1/wards" }
+    },
+    {
+      "name": "Route category and ward",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"categoryId\": 4,\n  \"wardId\": 2\n}"
+        },
+        "url": "{{gatewayUrl}}/api/v1/departments/route"
+      }
+    }
+  ]
+}
