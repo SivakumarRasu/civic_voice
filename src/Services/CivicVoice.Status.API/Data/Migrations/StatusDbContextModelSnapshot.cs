@@ -71,10 +71,7 @@ namespace CivicVoice.Status.API.Data.Migrations
             modelBuilder.Entity("CivicVoice.Status.API.Entities.SlaTrackingRecord", b =>
                 {
                     b.Property<int>("GrievanceId")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("GrievanceId"));
 
                     b.Property<int>("CategoryId")
                         .HasColumnType("int");

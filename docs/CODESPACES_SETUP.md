@@ -53,7 +53,16 @@ dotnet ef database update \
 
 `src/CivicVoice.MVC` also calls the existing initializer on startup, which runs `MigrateAsync()` and seeds demo data. The initializer currently logs and catches migration/seed failures, so check application logs rather than treating a running web process alone as proof that the database is ready.
 
-Existing SQL scripts under `src/CivicVoice.Infrastructure/Sql` and `.devcontainer/mssql` are retained. The current M1 initializer does not automatically apply all custom SQL objects; do not run scripts against a database until you have reviewed their intended order and verified the target database. The APIs apply their own migrations on startup. M1 data has not been imported; see [the non-destructive import plan](architecture/M1_DATA_IMPORT_PLAN.md) before planning any migration.
+Existing SQL scripts under `src/CivicVoice.Infrastructure/Sql` and `.devcontainer/mssql` are retained. The current M1 initializer does not automatically apply all custom SQL objects; do not run scripts against a database until you have reviewed their intended order and verified the target database. The APIs apply their own migrations on startup. Department, category, and ward seed IDs are fixed catalog identifiers; the Development seed uses `IDENTITY_INSERT` to preserve those IDs while API-created records continue to receive SQL Server-generated IDs. The Status Service migration `UseExternalGrievanceIdsForSlaTracking` rebuilds only its `SlaTracking` table while copying its rows, changing `GrievanceId` from a local identity to an externally assigned key. To apply that migration manually, configure `ConnectionStrings__StatusDatabase` for the Status database and run:
+
+```bash
+dotnet ef database update \
+  --project src/Services/CivicVoice.Status.API \
+  --startup-project src/Services/CivicVoice.Status.API \
+  --context StatusDbContext
+```
+
+M1 data has not been imported; see [the non-destructive import plan](architecture/M1_DATA_IMPORT_PLAN.md) before planning any migration.
 
 ## Build, tests, and run
 

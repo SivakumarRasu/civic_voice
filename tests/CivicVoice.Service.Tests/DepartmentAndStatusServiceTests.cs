@@ -9,6 +9,21 @@ namespace CivicVoice.Service.Tests;
 public sealed class DepartmentAndStatusServiceTests
 {
     [Fact]
+    public async Task DevelopmentSeeds_AreIdempotentAndKeepCatalogIds()
+    {
+        await using var db = ServiceTestContexts.CreateDepartmentDb();
+
+        await db.SeedDevelopmentDataAsync();
+        await db.SeedDevelopmentDataAsync();
+
+        Assert.Equal(5, db.Departments.Count());
+        Assert.Equal("Roads & Infrastructure", (await db.Departments.FindAsync(2))!.Name);
+        Assert.Equal(10, db.Categories.Count());
+        Assert.Equal(2, (await db.Categories.FindAsync(4))!.DepartmentId);
+        Assert.Equal(5, db.Wards.Count());
+    }
+
+    [Fact]
     public async Task RouteAsync_UsesCategoryDepartmentAndSlaPolicy()
     {
         await using var db = ServiceTestContexts.CreateDepartmentDb();
@@ -143,6 +158,22 @@ public sealed class DepartmentAndStatusServiceTests
         Assert.Single(breaches);
         Assert.Equal(2, breaches[0].DepartmentId);
         Assert.Equal(1, (await service.GetReportAsync(now, CancellationToken.None)).Single().Breached);
+    }
+
+    [Fact]
+    public async Task SlaTracking_UsesExternallyAssignedGrievanceId_AndDevelopmentSeedIsIdempotent()
+    {
+        await using var db = ServiceTestContexts.CreateStatusDb();
+
+        var property = db.Model.FindEntityType(typeof(CivicVoice.Status.API.Entities.SlaTrackingRecord))!
+            .FindProperty(nameof(CivicVoice.Status.API.Entities.SlaTrackingRecord.GrievanceId))!;
+        Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never, property.ValueGenerated);
+
+        await db.SeedDevelopmentDataAsync();
+        await db.SeedDevelopmentDataAsync();
+
+        Assert.Single(db.SlaTracking);
+        Assert.Equal(900001, db.SlaTracking.Single().GrievanceId);
     }
 
     [Fact]

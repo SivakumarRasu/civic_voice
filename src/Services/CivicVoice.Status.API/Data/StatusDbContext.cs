@@ -29,6 +29,7 @@ public sealed class StatusDbContext(DbContextOptions<StatusDbContext> options) :
         {
             entity.ToTable("SlaTracking");
             entity.HasKey(x => x.GrievanceId);
+            entity.Property(x => x.GrievanceId).ValueGeneratedNever();
             entity.Property(x => x.CurrentStatus).HasConversion<int>();
             entity.Property(x => x.CreatedAtUtc).HasColumnType("datetime2");
             entity.Property(x => x.DeadlineUtc).HasColumnType("datetime2");
@@ -53,7 +54,8 @@ public sealed class StatusDbContext(DbContextOptions<StatusDbContext> options) :
 
     public async Task SeedDevelopmentDataAsync(CancellationToken cancellationToken = default)
     {
-        if (await SlaTracking.AnyAsync(cancellationToken))
+        const int developmentGrievanceId = 900001;
+        if (await SlaTracking.AnyAsync(x => x.GrievanceId == developmentGrievanceId, cancellationToken))
         {
             return;
         }
@@ -61,7 +63,7 @@ public sealed class StatusDbContext(DbContextOptions<StatusDbContext> options) :
         var now = DateTime.UtcNow;
         SlaTracking.Add(new SlaTrackingRecord
         {
-            GrievanceId = 900001,
+            GrievanceId = developmentGrievanceId,
             DepartmentId = 2,
             CategoryId = 4,
             CreatedAtUtc = now.AddDays(-3),
