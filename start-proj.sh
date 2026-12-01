@@ -65,9 +65,14 @@ api status 5004 src/Services/CivicVoice.Status.API || failed=1
 api grievance 5002 src/Services/CivicVoice.Grievance.API || failed=1
 api gateway 5001 src/CivicVoice.ApiGateway || failed=1
 api mvc 5000 src/CivicVoice.MVC || failed=1
-if command -v func >/dev/null && timeout 20 func --version >"$STATE/logs/func-version.log" 2>&1; then
+export NVM_DIR="${NVM_DIR:-/usr/local/share/nvm}"
+if [[ -s "$NVM_DIR/nvm.sh" ]]; then source "$NVM_DIR/nvm.sh"; fi
+if bash .devcontainer/install-functions.sh >"$STATE/logs/func-version.log" 2>&1; then
  launch functions 7071 "$ROOT/src/CivicVoice.Functions" func start --port 7071 --verbose || failed=1
-else echo 'WARNING: Azure Functions Core Tools missing/broken. Portal is running; SLA workflow is not.'; failed=1; fi
+else
+ echo "WARNING: Azure Functions Core Tools setup failed; see $STATE/logs/func-version.log. Portal is running; SLA workflow is not."
+ failed=1
+fi
 # RedisInsight is a sibling container; proxy its HTTP UI, not Redis itself.
 if ! docker container inspect civicvoice-redisinsight >/dev/null 2>&1; then
  docker run -d --name civicvoice-redisinsight --network "$NETWORK" --restart unless-stopped -v civicvoice-redisinsight-data:/data redis/redisinsight:latest >/dev/null || failed=1

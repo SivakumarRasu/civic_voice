@@ -180,6 +180,7 @@ Complete authentication in the browser/device page shown by Azure CLI. Sign out 
 - **Compose says `MSSQL_SA_PASSWORD` is missing:** add it as a Codespaces secret and rebuild, or set it in an ignored local `.env`.
 - **Compose cannot find Docker:** use a Codespaces devcontainer rebuild with Docker-outside-of-Docker enabled. The current workspace has no Docker binary/socket, so containers cannot be started from it.
 - **SQL connection fails:** ensure `sqlserver` is healthy; use the Compose service DNS name from the app container and `localhost` only for a process in the same network namespace. Check the `ConnectionStrings__DefaultConnection` environment variable without printing its secret value.
+- **Azure Functions Core Tools is missing:** `.devcontainer/setup.sh` installs and verifies v4 with npm after container creation; `./start-proj.sh` and `./fix-functions.sh` use the same installer to recover if it is later missing. The npm install is used because the Microsoft APT repository may not publish Core Tools for every Ubuntu release/architecture.
 - **EF tool is missing:** run `bash .devcontainer/setup.sh`, or install `dotnet-ef` version 10.0.0 with `dotnet tool install --global dotnet-ef --version 10.0.0`.
 - **Port is not reachable:** confirm the process listens on `0.0.0.0` and the port is forwarded privately in the Codespaces Ports view.
 - **SQL volume needs to be reset:** named volumes preserve data. Do not remove the volume unless intentionally discarding the local database.
