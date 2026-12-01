@@ -25,10 +25,16 @@ TestResults/
 *.coveragexml
 
 ## Uploads & Secrets
-CivicVoice.Web/wwwroot/uploads/*
-!CivicVoice.Web/wwwroot/uploads/.gitkeep
+src/CivicVoice.MVC/wwwroot/uploads/*
+!src/CivicVoice.MVC/wwwroot/uploads/.gitkeep
 appsettings.Production.json
+!src/Services/**/appsettings.Production.json
+!src/CivicVoice.ApiGateway/appsettings.Production.json
+!src/CivicVoice.MCP/appsettings.Production.json
 *.local.json
+.env
+.env.*
+!.env.example
 
 ## SQL & Local DBs
 *.mdf

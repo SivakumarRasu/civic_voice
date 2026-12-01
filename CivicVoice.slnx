@@ -1,7 +1,15 @@
 <Solution>
-  <Project Path="CivicVoice.Application/CivicVoice.Application.csproj" />
-  <Project Path="CivicVoice.Domain/CivicVoice.Domain.csproj" />
-  <Project Path="CivicVoice.Infrastructure/CivicVoice.Infrastructure.csproj" />
-  <Project Path="CivicVoice.Tests/CivicVoice.Tests.csproj" />
-  <Project Path="CivicVoice.Web/CivicVoice.Web.csproj" />
+  <Project Path="src/CivicVoice.Domain/CivicVoice.Domain.csproj" />
+  <Project Path="src/CivicVoice.Application/CivicVoice.Application.csproj" />
+  <Project Path="src/CivicVoice.Infrastructure/CivicVoice.Infrastructure.csproj" />
+  <Project Path="src/CivicVoice.MVC/CivicVoice.MVC.csproj" />
+  <Project Path="src/CivicVoice.Shared/CivicVoice.Shared.csproj" />
+  <Project Path="src/CivicVoice.ApiGateway/CivicVoice.ApiGateway.csproj" />
+  <Project Path="src/Services/CivicVoice.Grievance.API/CivicVoice.Grievance.API.csproj" />
+  <Project Path="src/Services/CivicVoice.Department.API/CivicVoice.Department.API.csproj" />
+  <Project Path="src/Services/CivicVoice.Status.API/CivicVoice.Status.API.csproj" />
+  <Project Path="src/CivicVoice.Functions/CivicVoice.Functions.csproj" />
+  <Project Path="src/CivicVoice.MCP/CivicVoice.MCP.csproj" />
+  <Project Path="tests/CivicVoice.Tests/CivicVoice.Tests.csproj" />
+  <Project Path="tests/CivicVoice.Service.Tests/CivicVoice.Service.Tests.csproj" />
 </Solution>

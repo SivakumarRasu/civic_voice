@@ -1,0 +1,134 @@
+{
+  "Routes": [
+    {
+      "UpstreamPathTemplate": "/api/v1/grievances",
+      "DownstreamPathTemplate": "/api/v1/grievances",
+      "UpstreamHttpMethod": [ "GET", "POST" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "grievance-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] },
+      "RateLimitOptions": { "EnableRateLimiting": true, "ClientIdHeader": "X-CV-Rate-Client", "Period": "1m", "PeriodTimespan": 60, "Limit": 100 }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/grievances/{everything}",
+      "DownstreamPathTemplate": "/api/v1/grievances/{everything}",
+      "UpstreamHttpMethod": [ "GET", "POST", "PUT" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "grievance-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] },
+      "RateLimitOptions": { "EnableRateLimiting": true, "Period": "1m", "PeriodTimespan": 60, "Limit": 100 }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/departments",
+      "DownstreamPathTemplate": "/api/v1/departments",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ]
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/departments/{id}",
+      "DownstreamPathTemplate": "/api/v1/departments/{id}",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ]
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/departments/route",
+      "DownstreamPathTemplate": "/api/v1/departments/route",
+      "UpstreamHttpMethod": [ "POST" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "RateLimitOptions": { "EnableRateLimiting": true, "ClientIdHeader": "X-CV-Rate-Client", "Period": "1m", "PeriodTimespan": 60, "Limit": 60 }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/departments/{id}/workload",
+      "DownstreamPathTemplate": "/api/v1/departments/{id}/workload",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/departments/{everything}",
+      "DownstreamPathTemplate": "/api/v1/departments/{everything}",
+      "UpstreamHttpMethod": [ "POST" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/categories",
+      "DownstreamPathTemplate": "/api/v1/categories",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ]
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/categories",
+      "DownstreamPathTemplate": "/api/v1/categories",
+      "UpstreamHttpMethod": [ "POST" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/wards",
+      "DownstreamPathTemplate": "/api/v1/wards",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ]
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/wards",
+      "DownstreamPathTemplate": "/api/v1/wards",
+      "UpstreamHttpMethod": [ "POST" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/assignments/department/{id}",
+      "DownstreamPathTemplate": "/api/v1/assignments/department/{id}",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/assignments",
+      "DownstreamPathTemplate": "/api/v1/assignments",
+      "UpstreamHttpMethod": [ "POST" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/sla/breaches",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamPathTemplate": "/api/v1/sla/breaches",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "status-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/sla/report",
+      "DownstreamPathTemplate": "/api/v1/sla/report",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "status-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/status/{id}/history",
+      "DownstreamPathTemplate": "/api/v1/status/{id}/history",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "status-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    }
+  ],
+  "GlobalConfiguration": {
+    "BaseUrl": "https://api.civicvoice.example",
+    "RequestIdKey": "X-Correlation-ID"
+  }
+}

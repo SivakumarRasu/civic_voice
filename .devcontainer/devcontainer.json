@@ -1,0 +1,85 @@
+{
+  "name": "CivicVoice (.NET 10 and SQL Server)",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+      "dockerDashComposeVersion": "v2"
+    },
+    "ghcr.io/devcontainers/features/azure-cli:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "lts"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [
+    5000,
+    5001,
+    5002,
+    5003,
+    5004,
+    5005,
+    5006,
+    5007,
+    7071
+  ],
+  "portsAttributes": {
+    "5000": {
+      "label": "CivicVoice MVC",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5001": {
+      "label": "Ocelot API Gateway",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5002": {
+      "label": "Grievance API",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5003": {
+      "label": "Department API",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5004": {
+      "label": "Status API",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5005": {
+      "label": "Auth API",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5006": {
+      "label": "MCP server",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5007": {
+      "label": "MVC HTTPS profile",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "7071": {
+      "label": "Azure Functions",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "GitHub.copilot",
+        "GitHub.copilot-chat",
+        "ms-mssql.mssql"
+      ]
+    }
+  }
+}
