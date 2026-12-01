@@ -1,4 +1,5 @@
 using CivicVoice.Application.Interfaces;
+using System.Security.Claims;
 using CivicVoice.Domain.Enums;
 using CivicVoice.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -11,20 +12,43 @@ public class OfficerController : Controller
 {
     private readonly IGrievanceService _grievanceService;
     private readonly IDepartmentService _departmentService;
+    private readonly IAssignmentRepository _assignmentRepository;
 
-    public OfficerController(IGrievanceService grievanceService, IDepartmentService departmentService)
+    public OfficerController(
+        IGrievanceService grievanceService,
+        IDepartmentService departmentService,
+        IAssignmentRepository assignmentRepository)
     {
         _grievanceService = grievanceService;
         _departmentService = departmentService;
+        _assignmentRepository = assignmentRepository;
     }
 
     public async Task<IActionResult> Dashboard(int? departmentId, GrievanceStatus? status, CancellationToken ct)
     {
-        // Default to Department 2 (Roads) or Department 1 (Water) if none specified
-        var targetDeptId = departmentId ?? 2;
+        var isCommissioner = User.IsInRole("Commissioner");
+        var assignments = isCommissioner
+            ? []
+            : (await _assignmentRepository.GetByOfficerIdAsync(
+                User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty, ct)).ToArray();
+        var assignedDepartments = assignments.Select(assignment => assignment.DepartmentId).Distinct().ToArray();
+        var targetDeptId = departmentId ?? assignedDepartments.FirstOrDefault();
+        if (!isCommissioner && (targetDeptId == 0 || !assignedDepartments.Contains(targetDeptId)))
+        {
+            return Forbid();
+        }
+
         var dept = await _departmentService.GetByIdAsync(targetDeptId, ct);
 
         var grievances = await _grievanceService.GetGrievancesByDepartmentAsync(targetDeptId, ct);
+        if (!isCommissioner)
+        {
+            var assignedGrievanceIds = assignments
+                .Where(assignment => assignment.DepartmentId == targetDeptId)
+                .Select(assignment => assignment.GrievanceId)
+                .ToHashSet();
+            grievances = grievances.Where(grievance => assignedGrievanceIds.Contains(grievance.GrievanceId));
+        }
         if (status.HasValue)
         {
             grievances = grievances.Where(g => g.Status == status.Value);
@@ -47,7 +71,9 @@ public class OfficerController : Controller
         };
 
         var allDepts = await _departmentService.GetAllDepartmentsAsync(ct);
-        ViewBag.Departments = allDepts;
+        ViewBag.Departments = isCommissioner
+            ? allDepts
+            : allDepts.Where(department => assignedDepartments.Contains(department.DepartmentId));
 
         return View(vm);
     }

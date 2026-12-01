@@ -13,7 +13,7 @@ flowchart LR
     Citizen[Citizen / Officer / Commissioner]
     MVC[CivicVoice.MVC<br/>M1 UI + ASP.NET Identity]
     M1DB[(CivicVoiceDb<br/>M1 transitional)]
-    Gateway[CivicVoice.ApiGateway<br/>YARP :5001]
+    Gateway[CivicVoice.ApiGateway<br/>Ocelot :5001]
     Grievance[CivicVoice.Grievance.API :5002]
     Department[CivicVoice.Department.API :5003]
     Status[CivicVoice.Status.API :5004]
@@ -22,7 +22,7 @@ flowchart LR
     StatusDB[(CivicVoiceStatusDB)]
     Functions[CivicVoice.Functions :7071]
     MCP[CivicVoice.MCP :5006]
-    Bus[(Azure Service Bus<br/>future transport)]
+    Bus[(Azure Service Bus<br/>optional event transport)]
 
     Citizen --> MVC
     MVC --> M1DB
@@ -36,7 +36,9 @@ flowchart LR
     Grievance -->|synchronous route and SLA lookup| Department
     Grievance -.->|transactional outbox via authenticated HTTP| Status
     Grievance -.->|assignment and completion events via authenticated HTTP| Department
-    Grievance -.->|future broker transport| Bus
+    Grievance -.->|optional outbox publisher| Bus
+    Bus -.->|Department / Status consumers| Department
+    Functions -->|scheduled SLA breach query and escalation| Status
     Bus -.->|future consumers| Functions
     MCP -.->|future approved tools| Gateway
 ```
@@ -77,10 +79,11 @@ flowchart TD
     Gateway --> Shared
 
     MCP[CivicVoice.MCP] -. future tools .-> Gateway
-    Functions[CivicVoice.Functions] -. future event consumers .-> Bus[(Azure Service Bus)]
+    Functions[CivicVoice.Functions] -->|scheduled SLA escalation| Status
+    Functions -. future event consumers .-> Bus[(Azure Service Bus)]
 ```
 
-The Phase 2 transactional outbox is delivered over authenticated HTTP and retried. Azure Service Bus is not wired into the runtime. Only Grievance Service performs the synchronous routing lookup; no API accesses another service database.
+The transactional outbox defaults to authenticated HTTP delivery and can be configured to publish to Azure Service Bus. Department and Status subscribe to their own topic subscriptions when broker configuration is provided. Local emulator setup is documented in [Codespaces setup](../CODESPACES_SETUP.md); cloud dead-letter/replay operations, alerting, and production broker verification are outstanding. Only Grievance Service performs the synchronous routing lookup; no API accesses another service database.
 
 ## API and security boundary
 
@@ -97,12 +100,12 @@ Each service has independent EF migrations and local foreign keys only. The deta
 | Component | Port | Phase 2 state |
 |---|---:|---|
 | MVC | 5000 (HTTP), 5007 (HTTPS profile) | M1 application and token bridge |
-| API Gateway | 5001 | YARP public routes |
+| API Gateway | 5001 | Ocelot public routes |
 | Grievance API | 5002 | Business API, SQL database, migration and Development seed |
 | Department API | 5003 | Business API, SQL database, migration and Development seed |
 | Status API | 5004 | History/SLA API, SQL database, migration and Development seed |
 | Auth API | 5005 | Not created; M1 Identity is retained |
 | MCP | 5006 | Host shell; MCP protocol is not implemented |
-| Azure Functions | 7071 | Host scaffold; business/event consumers are not implemented |
+| Azure Functions | 7071 | Timer-triggered Durable SLA escalation workflow; local Durable Task Scheduler required |
 
 APIs and gateway expose `/health`; API OpenAPI is available at `/openapi/v1.json` only in Development. For local startup, SQL configuration, keys, and test commands, see [Codespaces setup](../CODESPACES_SETUP.md).

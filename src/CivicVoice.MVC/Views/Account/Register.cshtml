@@ -8,7 +8,7 @@
     <div class="col-md-6 col-lg-5">
         <div class="text-center mb-4">
             <h3 class="fw-bold">Create an Account</h3>
-            <p class="text-muted small">Register as a Citizen, Department Officer, or Municipal Commissioner</p>
+            <p class="text-muted small">Create a citizen account to report and track municipal grievances.</p>
         </div>
 
         <div class="civic-card">
@@ -27,16 +27,6 @@
                     <label asp-for="Email" class="form-label fw-semibold">Official Email</label>
                     <input asp-for="Email" class="form-control" placeholder="user@domain.com" />
                     <span asp-validation-for="Email" class="text-danger small"></span>
-                </div>
-
-                <div class="mb-3">
-                    <label asp-for="Role" class="form-label fw-semibold">System Role</label>
-                    <select asp-for="Role" class="form-select">
-                        <option value="Citizen">Citizen (Report &amp; Track Grievances)</option>
-                        <option value="DepartmentOfficer">Department Officer (Manage &amp; Resolve)</option>
-                        <option value="Commissioner">Commissioner (Full Governance &amp; Analytics)</option>
-                    </select>
-                    <span asp-validation-for="Role" class="text-danger small"></span>
                 </div>
 
                 <div class="mb-3">

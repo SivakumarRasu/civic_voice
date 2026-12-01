@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CivicVoice.Grievance.API.Models;
 using CivicVoice.Grievance.API.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,8 +11,24 @@ namespace CivicVoice.Grievance.API.Controllers;
 [Route("api/grievances")]
 [Route("api/v1/grievances")]
 public sealed class GrievancesController(
-    GrievanceService service) : ControllerBase
+    GrievanceService service,
+    IBlobAttachmentStorage blobStorage) : ControllerBase
 {
+    [HttpPost("attachments")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    [Authorize(Roles = "Citizen")]
+    public async Task<ActionResult<PhotographMetadataRequest>> UploadAttachment(
+        [FromForm] IFormFile file, CancellationToken ct)
+    {
+        var citizenId = User.FindFirstValue("sub");
+        if (string.IsNullOrWhiteSpace(citizenId))
+        {
+            return Forbid();
+        }
+
+        return Ok(await blobStorage.UploadAsync(file, citizenId, ct));
+    }
+
     [HttpPost]
     [Authorize(Roles = "Citizen")]
     public async Task<ActionResult<GrievanceResponse>> Create(

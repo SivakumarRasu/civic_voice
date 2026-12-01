@@ -9,7 +9,7 @@ M1 is an operational MVC application with one `CivicVoiceDbContext` and a databa
 
 ## Decision
 
-Create separate Grievance, Department, and Status API hosts, a YARP edge gateway, and supporting Shared, Functions, and MCP projects. Keep M1 MVC, Domain, Application, Infrastructure, database, migrations, and Identity functional as a transitional monolith. Each API owns its own contracts, EF entities, DbContext, SQL Server database, and migration history. The gateway forwards approved service routes but does not access databases directly.
+Create separate Grievance, Department, and Status API hosts, an Ocelot edge gateway, and supporting Shared, Functions, and MCP projects. Keep M1 MVC, Domain, Application, Infrastructure, database, migrations, and Identity functional as a transitional monolith. Each API owns its own contracts, EF entities, DbContext, SQL Server database, and migration history. The gateway forwards approved service routes but does not access databases directly.
 
 ## Consequences
 
@@ -18,3 +18,4 @@ Create separate Grievance, Department, and Status API hosts, a YARP edge gateway
 - Service hosts now expose Phase 2 business APIs and independent SQL Server databases. Event delivery currently uses a service-authenticated HTTP outbox; Azure Service Bus remains future work.
 - Each service can be deployed and scaled independently, subject to the remaining production hardening and operations work.
 - Migration gates must compare behavior and records before retiring any M1 path.
+- Ocelot route configuration is environment-specific; only explicitly listed routes are reachable through the gateway.

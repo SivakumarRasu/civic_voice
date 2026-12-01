@@ -21,6 +21,8 @@ public interface IDepartmentRepository : IRepository<Department>
 public interface IAssignmentRepository : IRepository<Assignment>
 {
     Task<IEnumerable<Assignment>> GetByGrievanceIdAsync(int grievanceId, CancellationToken ct = default);
+    Task<IEnumerable<Assignment>> GetByOfficerIdAsync(string officerId, CancellationToken ct = default);
+    Task<bool> IsAssignedToOfficerAsync(int grievanceId, string officerId, CancellationToken ct = default);
 }
 
 public interface IStatusHistoryRepository : IRepository<StatusHistory>

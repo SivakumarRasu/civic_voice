@@ -11,6 +11,7 @@ namespace CivicVoice.Grievance.API.Services;
 public sealed class GrievanceService(
     GrievanceDbContext db,
     IDepartmentApiClient departmentClient,
+    IBlobAttachmentStorage blobStorage,
     TimeProvider timeProvider)
 {
     private static readonly JsonSerializerOptions EventJsonOptions = new(JsonSerializerDefaults.Web);
@@ -33,6 +34,11 @@ public sealed class GrievanceService(
         if (request.Photograph is not null)
         {
             ValidatePhotograph(request.Photograph);
+            if (!await blobStorage.IsOwnedAsync(request.Photograph, citizenId, ct))
+            {
+                throw new CivicVoiceApiException(422, "Invalid photograph",
+                    "The uploaded photograph is missing or does not belong to the authenticated citizen.");
+            }
         }
 
         var route = await departmentClient.RouteAsync(request.CategoryId, request.WardId, ct);

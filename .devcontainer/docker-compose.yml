@@ -9,12 +9,16 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://0.0.0.0:5000
+      FUNCTIONS_WORKER_RUNTIME: dotnet-isolated
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=${CIVICVOICE_DATABASE:-CivicVoiceDb};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
       ConnectionStrings__GrievanceDatabase: "Server=sqlserver,1433;Database=CivicVoiceGrievanceDB;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
       ConnectionStrings__DepartmentDatabase: "Server=sqlserver,1433;Database=CivicVoiceDepartmentDB;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
       ConnectionStrings__StatusDatabase: "Server=sqlserver,1433;Database=CivicVoiceStatusDB;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in Codespaces secrets or .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
       Authentication__SigningKey: ${JWT_SIGNING_KEY:-}
       ServiceAuthentication__ApiKey: ${CIVICVOICE_SERVICE_API_KEY:-}
+      StatusServiceUrl: http://127.0.0.1:5004/
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFeqCnf2h==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;TableEndpoint=http://azurite:10002/devstoreaccount1;"
+      DURABLE_TASK_SERVICE_CONNECTION_STRING: "Endpoint=http://durable-task-scheduler:8080;TaskHub=default;Authentication=None"
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -69,6 +73,10 @@ services:
     depends_on:
       sqlserver:
         condition: service_healthy
+
+  durable-task-scheduler:
+    image: mcr.microsoft.com/dts/dts-emulator:latest
+    profiles: ["local-workflows"]
 
 volumes:
   mssql-data:

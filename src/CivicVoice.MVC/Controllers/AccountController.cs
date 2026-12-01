@@ -1,8 +1,6 @@
-using CivicVoice.Application.Interfaces;
 using CivicVoice.Web.ViewModels;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace CivicVoice.Web.Controllers;
 
@@ -11,21 +9,21 @@ public class AccountController : Controller
     private readonly SignInManager<IdentityUser> _signInManager;
     private readonly UserManager<IdentityUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
-    private readonly IDepartmentService _departmentService;
     private readonly ILogger<AccountController> _logger;
+    private readonly IWebHostEnvironment _environment;
 
     public AccountController(
         SignInManager<IdentityUser> signInManager,
         UserManager<IdentityUser> userManager,
         RoleManager<IdentityRole> roleManager,
-        IDepartmentService departmentService,
-        ILogger<AccountController> logger)
+        ILogger<AccountController> logger,
+        IWebHostEnvironment environment)
     {
         _signInManager = signInManager;
         _userManager = userManager;
         _roleManager = roleManager;
-        _departmentService = departmentService;
         _logger = logger;
+        _environment = environment;
     }
 
     [HttpGet]
@@ -53,7 +51,8 @@ public class AccountController : Controller
             return View(vm);
         }
 
-        var result = await _signInManager.PasswordSignInAsync(user, vm.Password, vm.RememberMe, lockoutOnFailure: false);
+        var result = await _signInManager.PasswordSignInAsync(
+            user, vm.Password, vm.RememberMe, lockoutOnFailure: true);
         if (result.Succeeded)
         {
             _logger.LogInformation("User {User} logged in successfully.", user.Email);
@@ -84,16 +83,28 @@ public class AccountController : Controller
     /// Quick 1-click login action specifically designed for academic demonstration.
     /// Allows the evaluator to switch seamlessly between Citizen, Officer, and Commissioner.
     /// </summary>
-    [HttpGet]
-    public async Task<IActionResult> QuickLogin(string role, string? returnUrl = null)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> QuickLogin(string? role, string? returnUrl = null)
     {
-        string email = role.ToLower() switch
+        if (!_environment.IsDevelopment())
+        {
+            return NotFound();
+        }
+
+        string? email = role?.ToLowerInvariant() switch
         {
             "commissioner" => "commissioner@civicvoice.local",
             "officer" => "roads_officer@civicvoice.local",
             "water" => "water_officer@civicvoice.local",
-            _ => "citizen@civicvoice.local"
+            "citizen" => "citizen@civicvoice.local",
+            _ => null
         };
+
+        if (email is null)
+        {
+            return NotFound();
+        }
 
         var user = await _userManager.FindByEmailAsync(email);
         if (user != null)
@@ -106,7 +117,7 @@ public class AccountController : Controller
                 return Redirect(returnUrl);
             }
 
-            if (role.Equals("commissioner", StringComparison.OrdinalIgnoreCase))
+            if (role!.Equals("commissioner", StringComparison.OrdinalIgnoreCase))
                 return RedirectToAction("Dashboard", "Commissioner");
             if (role.Equals("officer", StringComparison.OrdinalIgnoreCase) || role.Equals("water", StringComparison.OrdinalIgnoreCase))
                 return RedirectToAction("Dashboard", "Officer");
@@ -118,12 +129,7 @@ public class AccountController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Register(CancellationToken ct)
-    {
-        var vm = new RegisterViewModel();
-        await PopulateDepartmentsAsync(vm, ct);
-        return View(vm);
-    }
+    public IActionResult Register() => View(new RegisterViewModel());
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -131,7 +137,6 @@ public class AccountController : Controller
     {
         if (!ModelState.IsValid)
         {
-            await PopulateDepartmentsAsync(vm, ct);
             return View(vm);
         }
 
@@ -140,17 +145,37 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
-            // Ensure role exists
-            if (!await _roleManager.RoleExistsAsync(vm.Role))
+            if (!await _roleManager.RoleExistsAsync("Citizen"))
             {
-                await _roleManager.CreateAsync(new IdentityRole(vm.Role));
+                var roleResult = await _roleManager.CreateAsync(new IdentityRole("Citizen"));
+                if (!roleResult.Succeeded)
+                {
+                    await _userManager.DeleteAsync(user);
+                    foreach (var error in roleResult.Errors)
+                    {
+                        ModelState.AddModelError(string.Empty, error.Description);
+                    }
+
+                    return View(vm);
+                }
             }
 
-            await _userManager.AddToRoleAsync(user, vm.Role);
+            var addToRoleResult = await _userManager.AddToRoleAsync(user, "Citizen");
+            if (!addToRoleResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                foreach (var error in addToRoleResult.Errors)
+                {
+                    ModelState.AddModelError(string.Empty, error.Description);
+                }
+
+                return View(vm);
+            }
+
             await _signInManager.SignInAsync(user, isPersistent: false);
 
-            _logger.LogInformation("New user {Email} registered with role {Role}.", vm.Email, vm.Role);
-            TempData["SuccessMessage"] = $"Welcome {vm.FullName}! Your account has been registered as {vm.Role}.";
+            _logger.LogInformation("New citizen account registered for {Email}.", vm.Email);
+            TempData["SuccessMessage"] = $"Welcome {vm.FullName}! Your citizen account has been registered.";
 
             return RedirectToAction("Index", "Home");
         }
@@ -160,7 +185,6 @@ public class AccountController : Controller
             ModelState.AddModelError(string.Empty, error.Description);
         }
 
-        await PopulateDepartmentsAsync(vm, ct);
         return View(vm);
     }
 
@@ -179,9 +203,4 @@ public class AccountController : Controller
         return View();
     }
 
-    private async Task PopulateDepartmentsAsync(RegisterViewModel vm, CancellationToken ct)
-    {
-        var depts = await _departmentService.GetAllDepartmentsAsync(ct);
-        vm.Departments = depts.Select(d => new SelectListItem(d.Name, d.DepartmentId.ToString())).ToList();
-    }
 }

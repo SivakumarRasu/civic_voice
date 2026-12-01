@@ -1,16 +1,24 @@
+using System.Text.Json;
 using CivicVoice.Department.API.Data;
 using CivicVoice.Department.API.Entities;
 using CivicVoice.Department.API.Models;
 using CivicVoice.Shared.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace CivicVoice.Department.API.Services;
 
-public sealed class DepartmentService(DepartmentDbContext db)
+public sealed class DepartmentService(DepartmentDbContext db, IDistributedCache cache)
 {
+    private static readonly DistributedCacheEntryOptions CatalogCacheOptions = new()
+    {
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5)
+    };
+
     public async Task<IReadOnlyList<DepartmentResponse>> GetDepartmentsAsync(CancellationToken ct) =>
-        await db.Departments.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name)
-            .Select(x => new DepartmentResponse(x.Id, x.Name, x.Email, x.IsActive)).ToListAsync(ct);
+        await GetCachedAsync<IReadOnlyList<DepartmentResponse>>("departments:active", async () =>
+            await db.Departments.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name)
+                .Select(x => new DepartmentResponse(x.Id, x.Name, x.Email, x.IsActive)).ToListAsync(ct), ct);
 
     public async Task<DepartmentResponse?> GetDepartmentAsync(int id, CancellationToken ct) =>
         await db.Departments.AsNoTracking()
@@ -19,14 +27,16 @@ public sealed class DepartmentService(DepartmentDbContext db)
             .SingleOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<CategoryResponse>> GetCategoriesAsync(CancellationToken ct) =>
-        await db.Categories.AsNoTracking().Where(x => x.IsActive && x.Department.IsActive)
+        await GetCachedAsync<IReadOnlyList<CategoryResponse>>("categories:active", async () =>
+            await db.Categories.AsNoTracking().Where(x => x.IsActive && x.Department.IsActive)
             .OrderBy(x => x.Name)
             .Select(x => new CategoryResponse(x.Id, x.Name, x.Description, x.DefaultSlaHours, x.DepartmentId))
-            .ToListAsync(ct);
+            .ToListAsync(ct), ct);
 
     public async Task<IReadOnlyList<WardResponse>> GetWardsAsync(CancellationToken ct) =>
-        await db.Wards.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name)
-            .Select(x => new WardResponse(x.Id, x.Name, x.Area, x.Pincode)).ToListAsync(ct);
+        await GetCachedAsync<IReadOnlyList<WardResponse>>("wards:active", async () =>
+            await db.Wards.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name)
+                .Select(x => new WardResponse(x.Id, x.Name, x.Area, x.Pincode)).ToListAsync(ct), ct);
 
     public async Task<CategoryRouteResponse> RouteAsync(RouteRequest request, CancellationToken ct)
     {
@@ -64,6 +74,7 @@ public sealed class DepartmentService(DepartmentDbContext db)
         var entity = new DepartmentRecord { Name = name, Email = request.Email.Trim() };
         db.Departments.Add(entity);
         await db.SaveChangesAsync(ct);
+        await cache.RemoveAsync("departments:active", ct);
         return new DepartmentResponse(entity.Id, entity.Name, entity.Email, entity.IsActive);
     }
 
@@ -90,6 +101,7 @@ public sealed class DepartmentService(DepartmentDbContext db)
         };
         db.Categories.Add(entity);
         await db.SaveChangesAsync(ct);
+        await cache.RemoveAsync("categories:active", ct);
         return new CategoryResponse(entity.Id, entity.Name, entity.Description, entity.DefaultSlaHours, entity.DepartmentId);
     }
 
@@ -104,7 +116,23 @@ public sealed class DepartmentService(DepartmentDbContext db)
         var entity = new WardRecord { Name = name, Area = request.Area?.Trim(), Pincode = request.Pincode };
         db.Wards.Add(entity);
         await db.SaveChangesAsync(ct);
+        await cache.RemoveAsync("wards:active", ct);
         return new WardResponse(entity.Id, entity.Name, entity.Area, entity.Pincode);
+    }
+
+    private async Task<T> GetCachedAsync<T>(
+        string key, Func<Task<T>> load, CancellationToken ct) where T : class
+    {
+        var cached = await cache.GetStringAsync(key, ct);
+        if (cached is not null)
+        {
+            return JsonSerializer.Deserialize<T>(cached)
+                ?? throw new InvalidOperationException($"Cached catalog '{key}' contained invalid JSON.");
+        }
+
+        var value = await load();
+        await cache.SetStringAsync(key, JsonSerializer.Serialize(value), CatalogCacheOptions, ct);
+        return value;
     }
 
     public async Task RegisterOfficerAsync(int departmentId, string officerId, CancellationToken ct)

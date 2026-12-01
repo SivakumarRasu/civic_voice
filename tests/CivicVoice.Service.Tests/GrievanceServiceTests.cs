@@ -12,7 +12,7 @@ public sealed class GrievanceServiceTests
     {
         await using var db = ServiceTestContexts.CreateGrievanceDb();
         var department = new FakeDepartmentApiClient(new CategoryRouteResponse(4, 2, 1, 48));
-        var service = new GrievanceService(db, department, TimeProvider.System);
+        var service = new GrievanceService(db, department, new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var result = await service.CreateAsync(
             new CreateGrievanceRequest
@@ -35,7 +35,7 @@ public sealed class GrievanceServiceTests
     {
         await using var db = ServiceTestContexts.CreateGrievanceDb();
         var department = new FakeDepartmentApiClient();
-        var service = new GrievanceService(db, department, TimeProvider.System);
+        var service = new GrievanceService(db, department, new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var error = await Assert.ThrowsAsync<CivicVoiceApiException>(() => service.CreateAsync(
             new CreateGrievanceRequest { WardId = 1, CategoryId = 1, Description = "short" },
@@ -52,7 +52,7 @@ public sealed class GrievanceServiceTests
     {
         await using var db = ServiceTestContexts.CreateGrievanceDb();
         var department = new FakeDepartmentApiClient(new CategoryRouteResponse(1, 1, 1, 721));
-        var service = new GrievanceService(db, department, TimeProvider.System);
+        var service = new GrievanceService(db, department, new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var error = await Assert.ThrowsAsync<CivicVoiceApiException>(() => service.CreateAsync(
             new CreateGrievanceRequest { WardId = 1, CategoryId = 1, Description = "Water is leaking into the street." },
@@ -60,6 +60,36 @@ public sealed class GrievanceServiceTests
             CancellationToken.None));
 
         Assert.Equal(503, error.StatusCode);
+        Assert.Empty(db.Grievances);
+    }
+
+    [Fact]
+    public async Task CreateAsync_RejectsPhotographNotOwnedByCitizen()
+    {
+        await using var db = ServiceTestContexts.CreateGrievanceDb();
+        var storage = new FakeBlobAttachmentStorage { Owned = false };
+        var service = new GrievanceService(
+            db, new FakeDepartmentApiClient(new CategoryRouteResponse(1, 1, 1, 24)),
+            storage, TimeProvider.System);
+
+        var error = await Assert.ThrowsAsync<CivicVoiceApiException>(() => service.CreateAsync(
+            new CreateGrievanceRequest
+            {
+                WardId = 1,
+                CategoryId = 1,
+                Description = "A damaged streetlight is making the crossing unsafe.",
+                Photograph = new PhotographMetadataRequest
+                {
+                    FileName = "photo.jpg",
+                    ContentType = "image/jpeg",
+                    SizeBytes = 20,
+                    StorageKey = "complaints/opaque/photo.jpg"
+                }
+            },
+            "citizen-42",
+            CancellationToken.None));
+
+        Assert.Equal(422, error.StatusCode);
         Assert.Empty(db.Grievances);
     }
 
@@ -90,7 +120,7 @@ public sealed class GrievanceServiceTests
         }));
         await db.SaveChangesAsync();
         var service = new GrievanceService(
-            db, new FakeDepartmentApiClient(), TimeProvider.System);
+            db, new FakeDepartmentApiClient(), new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var page = await service.SearchAsync(
             new GrievanceListQuery { Page = 2, PageSize = 2, Status = GrievanceStatusCode.InProgress },
@@ -106,7 +136,8 @@ public sealed class GrievanceServiceTests
     public async Task SearchAsync_RejectsUnknownStatusValue()
     {
         await using var db = ServiceTestContexts.CreateGrievanceDb();
-        var service = new GrievanceService(db, new FakeDepartmentApiClient(), TimeProvider.System);
+        var service = new GrievanceService(db, new FakeDepartmentApiClient(),
+            new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var error = await Assert.ThrowsAsync<CivicVoiceApiException>(() => service.SearchAsync(
             new GrievanceListQuery { Status = (GrievanceStatusCode)999 }, null, CancellationToken.None));
@@ -131,7 +162,8 @@ public sealed class GrievanceServiceTests
         };
         db.Grievances.Add(grievance);
         await db.SaveChangesAsync();
-        var service = new GrievanceService(db, new FakeDepartmentApiClient(), TimeProvider.System);
+        var service = new GrievanceService(db, new FakeDepartmentApiClient(),
+            new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var unresolved = await Assert.ThrowsAsync<CivicVoiceApiException>(() =>
             service.SubmitFeedbackAsync(grievance.Id, "citizen-42", 5, null, CancellationToken.None));
@@ -164,7 +196,8 @@ public sealed class GrievanceServiceTests
             DueAtUtc = DateTime.UtcNow.AddDays(-1)
         });
         await db.SaveChangesAsync();
-        var service = new GrievanceService(db, new FakeDepartmentApiClient(), TimeProvider.System);
+        var service = new GrievanceService(db, new FakeDepartmentApiClient(),
+            new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var error = await Assert.ThrowsAsync<CivicVoiceApiException>(() =>
             service.SubmitFeedbackAsync(1, "other-citizen", 5, null, CancellationToken.None));
@@ -190,7 +223,8 @@ public sealed class GrievanceServiceTests
         };
         db.Grievances.Add(grievance);
         await db.SaveChangesAsync();
-        var service = new GrievanceService(db, new FakeDepartmentApiClient(), TimeProvider.System);
+        var service = new GrievanceService(db, new FakeDepartmentApiClient(),
+            new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var error = await Assert.ThrowsAsync<CivicVoiceApiException>(() =>
             service.UpdateStatusAsync(1, GrievanceStatusCode.Resolved, "officer", "officer",
@@ -218,7 +252,8 @@ public sealed class GrievanceServiceTests
         db.Grievances.Add(grievance);
         await db.SaveChangesAsync();
         var expectedVersion = grievance.RowVersion.ToArray();
-        var service = new GrievanceService(db, new FakeDepartmentApiClient(), TimeProvider.System);
+        var service = new GrievanceService(db, new FakeDepartmentApiClient(),
+            new FakeBlobAttachmentStorage(), TimeProvider.System);
 
         var updated = await service.UpdateStatusAsync(
             grievance.Id, GrievanceStatusCode.InProgress, "officer", "officer",

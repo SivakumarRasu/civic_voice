@@ -13,7 +13,7 @@ public sealed class DepartmentAndStatusServiceTests
     {
         await using var db = ServiceTestContexts.CreateDepartmentDb();
         await db.SeedDevelopmentDataAsync();
-        var service = new DepartmentService(db);
+        var service = ServiceTestContexts.CreateDepartmentService(db);
 
         var route = await service.RouteAsync(
             new RouteRequest { CategoryId = 4, WardId = 2 }, CancellationToken.None);
@@ -27,7 +27,7 @@ public sealed class DepartmentAndStatusServiceTests
     {
         await using var db = ServiceTestContexts.CreateDepartmentDb();
         await db.SeedDevelopmentDataAsync();
-        var service = new DepartmentService(db);
+        var service = ServiceTestContexts.CreateDepartmentService(db);
 
         var wardError = await Assert.ThrowsAsync<CivicVoiceApiException>(() =>
             service.RouteAsync(new RouteRequest { CategoryId = 1, WardId = 999 }, CancellationToken.None));
@@ -39,11 +39,31 @@ public sealed class DepartmentAndStatusServiceTests
     }
 
     [Fact]
+    public async Task CatalogCache_IsInvalidatedAfterCatalogWrites()
+    {
+        await using var db = ServiceTestContexts.CreateDepartmentDb();
+        await db.SeedDevelopmentDataAsync();
+        var service = ServiceTestContexts.CreateDepartmentService(db);
+
+        var original = await service.GetCategoriesAsync(CancellationToken.None);
+        await service.CreateCategoryAsync(new CreateCategoryRequest
+        {
+            Name = "Cache invalidation check",
+            DepartmentId = 1,
+            SlaHours = 24
+        }, CancellationToken.None);
+        var updated = await service.GetCategoriesAsync(CancellationToken.None);
+
+        Assert.DoesNotContain(original, category => category.Name == "Cache invalidation check");
+        Assert.Contains(updated, category => category.Name == "Cache invalidation check");
+    }
+
+    [Fact]
     public async Task AssignAsync_RequiresOfficerMembershipAndIsIdempotent()
     {
         await using var db = ServiceTestContexts.CreateDepartmentDb();
         await db.SeedDevelopmentDataAsync();
-        var service = new DepartmentService(db);
+        var service = ServiceTestContexts.CreateDepartmentService(db);
         await service.RegisterOfficerAsync(2, "officer-2", CancellationToken.None);
         var eventId = Guid.NewGuid();
         var request = new CreateAssignmentRequest
@@ -76,7 +96,7 @@ public sealed class DepartmentAndStatusServiceTests
     {
         await using var db = ServiceTestContexts.CreateDepartmentDb();
         await db.SeedDevelopmentDataAsync();
-        var service = new DepartmentService(db);
+        var service = ServiceTestContexts.CreateDepartmentService(db);
         await service.RegisterOfficerAsync(2, "officer-2", CancellationToken.None);
         await service.AssignAsync(new CreateAssignmentRequest
         {

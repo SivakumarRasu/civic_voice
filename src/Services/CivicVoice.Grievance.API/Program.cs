@@ -21,6 +21,8 @@ builder.Services.AddHttpClient<IDepartmentApiClient, DepartmentApiClient>(client
         ?? throw new InvalidOperationException("ServiceAuthentication:ApiKey must be configured."));
 });
 builder.Services.AddScoped<GrievanceService>();
+builder.Services.AddSingleton<IBlobAttachmentStorage, BlobAttachmentStorage>();
+builder.Services.AddSingleton<ServiceBusOutboxPublisher>();
 builder.Services.AddHostedService<OutboxDispatcher>();
 
 var app = builder.Build();

@@ -1,3 +1,4 @@
+@inject IWebHostEnvironment Environment
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,14 +14,20 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-    <!-- Academic Demo Role Quick Switcher Bar -->
     <div class="demo-bar d-flex flex-wrap justify-content-between align-items-center">
         <div class="d-flex align-items-center">
-            <span class="me-2"><i class="bi bi-person-badge-fill me-1"></i><strong>Academic Evaluation Demo Logins:</strong></span>
-            <a asp-controller="Account" asp-action="QuickLogin" asp-route-role="citizen"><i class="bi bi-person"></i> Citizen</a>
-            <a asp-controller="Account" asp-action="QuickLogin" asp-route-role="officer"><i class="bi bi-cone-striped"></i> Roads Officer</a>
-            <a asp-controller="Account" asp-action="QuickLogin" asp-route-role="water"><i class="bi bi-droplet-half"></i> Water Officer</a>
-            <a asp-controller="Account" asp-action="QuickLogin" asp-route-role="commissioner"><i class="bi bi-shield-check"></i> Commissioner</a>
+            @if (Environment.IsDevelopment())
+            {
+                <span class="me-2"><i class="bi bi-person-badge-fill me-1"></i><strong>Development demo:</strong></span>
+                @foreach (var demo in new[] { "citizen", "officer", "water", "commissioner" })
+                {
+                    <form asp-controller="Account" asp-action="QuickLogin" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="role" value="@demo" />
+                        <button type="submit" class="btn btn-link btn-sm">@demo</button>
+                    </form>
+                }
+            }
         </div>
         <div>
             @if (User.Identity?.IsAuthenticated == true)

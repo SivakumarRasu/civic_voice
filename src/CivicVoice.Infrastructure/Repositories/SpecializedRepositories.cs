@@ -41,6 +41,27 @@ public class AssignmentRepository : Repository<Assignment>, IAssignmentRepositor
             .Where(a => a.GrievanceId == grievanceId)
             .OrderByDescending(a => a.AssignedAt)
             .ToListAsync(ct);
+
+    public async Task<IEnumerable<Assignment>> GetByOfficerIdAsync(string officerId, CancellationToken ct = default)
+        => await _dbSet.Include(a => a.Department)
+            .Where(a => a.OfficerId == officerId && !_dbSet.Any(later =>
+                later.GrievanceId == a.GrievanceId &&
+                (later.AssignedAt > a.AssignedAt ||
+                 later.AssignedAt == a.AssignedAt && later.AssignmentId > a.AssignmentId)))
+            .OrderByDescending(a => a.AssignedAt)
+            .ToListAsync(ct);
+
+    public async Task<bool> IsAssignedToOfficerAsync(
+        int grievanceId, string officerId, CancellationToken ct = default)
+    {
+        var currentOfficerId = await _dbSet
+            .Where(a => a.GrievanceId == grievanceId)
+            .OrderByDescending(a => a.AssignedAt)
+            .ThenByDescending(a => a.AssignmentId)
+            .Select(a => a.OfficerId)
+            .FirstOrDefaultAsync(ct);
+        return currentOfficerId == officerId;
+    }
 }
 
 public class StatusHistoryRepository : Repository<StatusHistory>, IStatusHistoryRepository

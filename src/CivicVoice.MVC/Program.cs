@@ -3,11 +3,23 @@ using CivicVoice.Application.Services;
 using CivicVoice.Infrastructure.Data;
 using CivicVoice.Infrastructure.Repositories;
 using CivicVoice.Web.Filters;
+using CivicVoice.Web.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ApiJwtTokenIssuer>();
+builder.Services.AddTransient<ApiJwtDelegatingHandler>();
+builder.Services.AddHttpClient<CivicVoiceApiClient>(client =>
+{
+    var gatewayUrl = builder.Configuration["ApiGateway:BaseAddress"]
+        ?? throw new InvalidOperationException("ApiGateway:BaseAddress must be configured.");
+    client.BaseAddress = new Uri(gatewayUrl, UriKind.Absolute);
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).AddHttpMessageHandler<ApiJwtDelegatingHandler>();
 
 // 1. Database & EF Core
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
@@ -19,13 +31,15 @@ builder.Services.AddDbContext<CivicVoiceDbContext>(options =>
 // 2. ASP.NET Core Identity for Role-Based Access Control
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 {
-    // Simplified requirements for development/evaluation ease
-    options.Password.RequireDigit = false;
-    options.Password.RequireLowercase = false;
-    options.Password.RequireNonAlphanumeric = false;
-    options.Password.RequireUppercase = false;
-    options.Password.RequiredLength = 4;
+    options.Password.RequireDigit = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireNonAlphanumeric = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequiredLength = 12;
     options.SignIn.RequireConfirmedAccount = false;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.AllowedForNewUsers = true;
 })
 .AddEntityFrameworkStores<CivicVoiceDbContext>()
 .AddDefaultTokenProviders();
@@ -36,6 +50,11 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/Account/AccessDenied";
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = true;
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
 });
 
 // 3. Distributed Cache & Session (Phase 8: harmless preference storage)
@@ -96,6 +115,15 @@ else
 {
     app.UseDeveloperExceptionPage();
 }
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();

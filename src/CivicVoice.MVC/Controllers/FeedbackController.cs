@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CivicVoice.Web.Controllers;
 
-[Authorize]
+[Authorize(Roles = "Citizen")]
 public class FeedbackController : Controller
 {
     private readonly IFeedbackService _feedbackService;

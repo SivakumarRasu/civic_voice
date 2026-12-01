@@ -7,11 +7,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <PackageReference Include="Ocelot" Version="25.0.3" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\CivicVoice.Shared\CivicVoice.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="ocelot*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

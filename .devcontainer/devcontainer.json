@@ -32,7 +32,7 @@
       "visibility": "private"
     },
     "5001": {
-      "label": "YARP API Gateway",
+      "label": "Ocelot API Gateway",
       "onAutoForward": "notify",
       "visibility": "private"
     },

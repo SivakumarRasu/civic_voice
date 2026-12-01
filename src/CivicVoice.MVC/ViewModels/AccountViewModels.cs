@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using Microsoft.AspNetCore.Mvc.Rendering;
-
 namespace CivicVoice.Web.ViewModels;
 
 public class LoginViewModel
@@ -42,12 +40,4 @@ public class RegisterViewModel
     [Compare("Password", ErrorMessage = "The password and confirmation password do not match.")]
     public string ConfirmPassword { get; set; } = string.Empty;
 
-    [Required]
-    [Display(Name = "User Role")]
-    public string Role { get; set; } = "Citizen";
-
-    [Display(Name = "Department (for Officers only)")]
-    public int? DepartmentId { get; set; }
-
-    public List<SelectListItem> Departments { get; set; } = new();
 }

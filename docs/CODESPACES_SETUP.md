@@ -1,6 +1,6 @@
 # CivicVoice Codespaces Setup
 
-This guide covers the M1 MVC application and the Phase 2 .NET 10 Grievance, Department, and Status APIs with independent SQL Server databases. Functions and MCP remain scaffolds.
+This guide covers the MVC application, Ocelot gateway, .NET 10 Grievance, Department, and Status APIs with independent SQL Server databases, and a Durable Functions SLA escalation workflow. M1-backed workflows remain the default during migration; the MCP host remains a scaffold.
 
 ## Recommended Codespaces machine
 
@@ -35,7 +35,7 @@ cp .env.example .env
 
 The MVC application's connection string is supplied through Compose as `ConnectionStrings__DefaultConnection`; the three APIs use `ConnectionStrings__GrievanceDatabase`, `ConnectionStrings__DepartmentDatabase`, and `ConnectionStrings__StatusDatabase`. Compose points them at separate databases on the same SQL Server instance. When running outside Compose, provide complete connection strings through those environment variables. The server name must be reachable from each process (`sqlserver` from the Compose network, or `localhost` when SQL Server is reachable on the same host).
 
-Set `JWT_SIGNING_KEY` and `CIVICVOICE_SERVICE_API_KEY` to separate random development secrets of at least 32 bytes before starting API hosts. They map to `Authentication__SigningKey` and `ServiceAuthentication__ApiKey`. Never use the example placeholders in a shared or production environment.
+Set `JWT_SIGNING_KEY` and `CIVICVOICE_SERVICE_API_KEY` to separate random development secrets of at least 32 bytes before starting MVC, gateway, or API hosts. They map to `Authentication__SigningKey` and `ServiceAuthentication__ApiKey`. Never use the example placeholders in a shared or production environment.
 
 ## SQL Server and EF Core
 
@@ -79,7 +79,7 @@ dotnet run --project src/CivicVoice.ApiGateway/CivicVoice.ApiGateway.csproj
 
 In Compose, service-to-service URLs use the local defaults in API settings; override `DepartmentServiceUrl` and `StatusServiceUrl` if hosts run at different addresses. API business endpoints are available through the gateway under `/api/...` and `/api/v1/...`; internal service writes are not gateway routes. See the [API contract plan](architecture/API_CONTRACT_PLAN.md) for endpoint access rules.
 
-The MVC HTTP launch profile binds to `0.0.0.0:5000`, which is reachable through Codespaces forwarding. The Codespaces proxy provides the forwarded HTTPS URL; the application itself listens on HTTP inside the private development container. Do not publish database, Redis, internal API, or privileged MCP ports.
+The MVC HTTP launch profile binds to `0.0.0.0:5000`, which is reachable through Codespaces forwarding. The Codespaces proxy provides the forwarded HTTPS URL; the application itself listens on HTTP inside the private development container. `ServiceApiIntegration:Enabled` defaults to `false`; set `ServiceApiIntegration__Enabled=true` only when the gateway and service APIs are running and their connection settings point to reachable hosts. The current devcontainer Compose file does not start the gateway or service APIs. Do not publish database, Redis, internal API, or privileged MCP ports.
 
 To start services directly from the repository root after setting `.env`:
 
@@ -99,25 +99,42 @@ docker compose --env-file .env -f .devcontainer/docker-compose.yml \
   --profile local-cloud up -d redis azurite
 docker compose --env-file .env -f .devcontainer/docker-compose.yml \
   --profile local-messaging up -d servicebus-emulator
+docker compose --env-file .env -f .devcontainer/docker-compose.yml \
+  --profile local-cloud --profile local-workflows up -d azurite durable-task-scheduler
 ```
 
 Redis and Azurite use persistent local volumes. The Azure Service Bus emulator uses Microsoft's Linux container image and the checked-in sample namespace configuration; it is intended only for local testing, and emulator entities do not persist across its restarts. The emulator and its management endpoint are not published to the host. Containerized applications should use Compose service names (for example `redis`, `azurite`, and `servicebus-emulator`) rather than `localhost`.
 
-The M1 MVC application remains available while the service APIs implement Phase 2 workflows. The gateway and APIs expose health checks; API OpenAPI documents are available only in Development. Functions business triggers and the MCP protocol are not implemented. Keep these forwarded ports private.
+The emulator provisions the `civicvoice-events` topic with `department-events` and `status-events` subscriptions; only status-change events are forwarded to the Status subscription. The emulator's startup logs include its SQL connection string; do not share raw logs, and rotate the development SQL password if those logs are shared or the password is reused elsewhere. When running the API processes inside the Compose network, configure the optional integrations with these environment variables (keep them in the shell or an ignored local environment file):
+
+```bash
+export ConnectionStrings__Redis=redis:6379
+export BlobStorage__ConnectionString='DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFeqCnf2h==;BlobEndpoint=http://azurite:10000/devstoreaccount1;'
+export ServiceBus__ConnectionString='Endpoint=sb://servicebus-emulator;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
+export ServiceBus__TopicName=civicvoice-events
+export ServiceBus__DepartmentSubscription=department-events
+export ServiceBus__StatusSubscription=status-events
+```
+
+Set `EventDelivery__Transport=ServiceBus` only for the Grievance API when testing broker delivery. Its default remains authenticated HTTP outbox delivery. Department and Status APIs start their subscribers only when the Service Bus connection string is configured. The sample Azurite and emulator credentials are public development-only values; never reuse them outside local development. If the applications run outside Compose, use reachable endpoints and never expose emulator ports publicly.
+
+The optional Durable Task Scheduler emulator and Azurite profiles support the Functions SLA escalation workflow. Start them before `func start` in `src/CivicVoice.Functions`; the devcontainer provides the emulator connection settings. The workflow checks for breaches every five minutes and uses the Status API's service-authenticated read/write endpoints. The escalation event ID is deterministic for each grievance/deadline pair, so repeated sweeps do not create duplicate escalation records. A `409 Conflict` caused by a grievance being resolved between the breach query and escalation is treated as an expected race. Start the Status API first and set `ServiceAuthentication__ApiKey` to the same development key in both processes.
+
+The M1-backed MVC workflows remain available while service-backed grievance creation/catalog lookup is opt-in. The gateway and APIs expose health checks; API OpenAPI documents are available only in Development. The Functions timer workflow requires the optional Durable Task Scheduler emulator and Azurite for local execution. The MCP protocol is not implemented. Keep these forwarded ports private.
 
 ## Forwarded ports
 
 | Port | Intended service | Current state |
 | --- | --- | --- |
 | 5000 | MVC application | M1 |
-| 5001 | YARP API gateway | Phase 2 business routes |
+| 5001 | Ocelot API gateway | Explicitly configured service routes |
 | 5002 | Grievance API | Grievance business API |
 | 5003 | Department API | Department/catalog/assignment API |
 | 5004 | Status API | Status history and SLA API |
 | 5005 | Auth API | Not created; M1 Identity remains in MVC |
 | 5006 | MCP server | Host shell; MCP protocol not implemented |
 | 5007 | MVC HTTPS profile | M1 alternate local profile |
-| 7071 | Azure Functions | Health-trigger scaffold |
+| 7071 | Azure Functions | Health endpoint and scheduled SLA escalation workflow |
 
 These ports are configured private. Use the HTTPS URL displayed in the Codespaces **Ports** view for browser access; do not hand-construct the forwarded URL. SQL Server (1433), Redis (6379), Azurite, and Service Bus are intentionally not forwarded.
 

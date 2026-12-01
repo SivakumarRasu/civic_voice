@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Azure.Messaging.ServiceBus;
 using CivicVoice.Grievance.API.Data;
 using CivicVoice.Grievance.API.Entities;
 using CivicVoice.Shared.Contracts;
@@ -11,6 +12,7 @@ namespace CivicVoice.Grievance.API.Services;
 public sealed class OutboxDispatcher(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
+    ServiceBusOutboxPublisher serviceBusPublisher,
     IConfiguration configuration,
     ILogger<OutboxDispatcher> logger,
     TimeProvider timeProvider) : BackgroundService
@@ -69,6 +71,17 @@ public sealed class OutboxDispatcher(
     {
         try
         {
+            if (serviceBusPublisher.IsEnabled)
+            {
+                if (message.EventType is not ("GrievanceStatusChanged" or "GrievanceAssignmentRequested"))
+                {
+                    throw new JsonException($"Unsupported outbox event type '{message.EventType}'.");
+                }
+
+                await serviceBusPublisher.PublishAsync(message, ct);
+                return null;
+            }
+
             if (message.EventType == "GrievanceStatusChanged")
             {
                 var statusError = await SendAsync(
@@ -93,6 +106,11 @@ public sealed class OutboxDispatcher(
         {
             logger.LogError(exception, "Invalid outbox payload for message {EventId}", message.Id);
             return $"Invalid outbox payload: {exception.Message}";
+        }
+        catch (ServiceBusException exception)
+        {
+            logger.LogWarning(exception, "Service Bus rejected outbox message {EventId}", message.Id);
+            return $"Service Bus delivery failed: {exception.Message}";
         }
     }
 

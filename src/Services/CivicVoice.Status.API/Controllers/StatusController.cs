@@ -25,7 +25,7 @@ public sealed class StatusController(StatusService service) : ControllerBase
     }
 
     [HttpGet("sla/breaches")]
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Policy = ApiPolicies.CommissionerOrService)]
     public Task<IReadOnlyList<SlaBreachResponse>> GetBreaches(
         [FromQuery] int? departmentId, CancellationToken ct) =>
         service.GetBreachesAsync(departmentId, DateTime.UtcNow, ct);

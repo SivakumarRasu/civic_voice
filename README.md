@@ -21,7 +21,7 @@ Citizens can register municipal complaints regarding problems such as water leak
 ```
 src/
 ├── CivicVoice.MVC/                         # Existing M1 MVC application and Identity sign-in
-├── CivicVoice.ApiGateway/                  # YARP edge gateway
+├── CivicVoice.ApiGateway/                  # Ocelot edge gateway
 ├── Services/
 │   ├── CivicVoice.Grievance.API/           # Grievance, attachment metadata, feedback, current state
 │   ├── CivicVoice.Department.API/          # Departments, categories, wards, routing, assignments
@@ -30,7 +30,7 @@ src/
 ├── CivicVoice.Application/                 # Existing M1 application layer
 ├── CivicVoice.Infrastructure/              # Existing M1 EF Core context and migrations
 ├── CivicVoice.Shared/                      # Shared API hosting/error middleware only
-├── CivicVoice.Functions/                   # Azure Functions isolated-worker scaffold
+├── CivicVoice.Functions/                   # Durable Functions SLA escalation workflow
 └── CivicVoice.MCP/                         # MCP host scaffold; protocol tools are not implemented yet
 tests/
 └── CivicVoice.Tests/                       # Existing M1 unit tests
