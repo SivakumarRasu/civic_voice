@@ -49,6 +49,29 @@ public sealed record SlaReportItem(
     int Breached,
     int Resolved);
 
+public sealed record SlaAnalyticsResponse(
+    int TotalTracked,
+    int ActiveCases,
+    int ApproachingDeadline,
+    int BreachedCases,
+    int ResolvedCases,
+    int ResolvedOnTime,
+    double? CompliancePercentage,
+    double? AverageResolutionHours,
+    IReadOnlyList<SlaDepartmentMetric> Departments,
+    IReadOnlyList<SlaTrendPoint> Trends,
+    IReadOnlyList<EscalationResponse> RecentEscalations,
+    IReadOnlyList<SlaBreachResponse> Breaches);
+
+public sealed record SlaDepartmentMetric(
+    int DepartmentId,
+    int TotalTracked,
+    int Open,
+    int Resolved,
+    int Breached);
+
+public sealed record SlaTrendPoint(int Year, int Month, int Created, int Resolved);
+
 public sealed record EscalationResponse(
     Guid EventId,
     int GrievanceId,

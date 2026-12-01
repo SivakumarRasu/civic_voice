@@ -86,6 +86,7 @@ public class CreateGrievanceViewModel : IValidatableObject
 public class GrievanceDetailsViewModel
 {
     public Grievance Grievance { get; set; } = null!;
+    public IReadOnlyList<GrievanceAttachmentViewModel> Attachments { get; set; } = [];
     public bool CanSubmitFeedback { get; set; }
     public bool CanChangeStatus { get; set; }
     public List<GrievanceStatus> AllowedNextStatuses { get; set; } = new();
@@ -95,6 +96,12 @@ public class GrievanceDetailsViewModel
     public IEnumerable<StatusHistory> HistoryTimeline { get; set; } = new List<StatusHistory>();
 }
 
+public sealed record GrievanceAttachmentViewModel(
+    long Id, string FileName, string ContentType, long SizeBytes, DateTime CreatedAt);
+
+public sealed record AttachmentPreviewViewModel(
+    int GrievanceId, IReadOnlyList<GrievanceAttachmentViewModel> Attachments);
+
 public class GrievanceListViewModel
 {
     public IEnumerable<Grievance> Grievances { get; set; } = new List<Grievance>();
@@ -102,10 +109,20 @@ public class GrievanceListViewModel
     public GrievanceStatus? Status { get; set; }
     public int? WardId { get; set; }
     public int? DepartmentId { get; set; }
+    public int? CategoryId { get; set; }
     public bool OverdueOnly { get; set; }
+    public string? SlaStatus { get; set; }
+    public string SortBy { get; set; } = "created";
+    public bool SortDescending { get; set; } = true;
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+    public int TotalPages { get; set; } = 1;
 
     public List<SelectListItem> Wards { get; set; } = new();
     public List<SelectListItem> Departments { get; set; } = new();
+    public List<SelectListItem> Categories { get; set; } = new();
 
     public int TotalCount { get; set; }
     public int OpenCount { get; set; }
@@ -119,6 +136,9 @@ public class OfficerDashboardViewModel
     public string DepartmentName { get; set; } = string.Empty;
     public IEnumerable<Grievance> Grievances { get; set; } = new List<Grievance>();
     public GrievanceStatus? SelectedStatus { get; set; }
+    public int TotalCount { get; set; }
+    public int NewCount { get; set; }
+    public int PendingCount { get; set; }
     public int AssignedCount { get; set; }
     public int InProgressCount { get; set; }
     public int ResolvedCount { get; set; }

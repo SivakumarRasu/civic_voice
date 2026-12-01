@@ -12,6 +12,7 @@ public interface IBlobAttachmentStorage
 {
     Task<PhotographMetadataRequest> UploadAsync(IFormFile file, string ownerId, CancellationToken ct);
     Task<bool> IsOwnedAsync(PhotographMetadataRequest photo, string ownerId, CancellationToken ct);
+    Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct);
 }
 
 public sealed class BlobAttachmentStorage(IConfiguration configuration) : IBlobAttachmentStorage
@@ -108,6 +109,30 @@ public sealed class BlobAttachmentStorage(IConfiguration configuration) : IBlobA
                 Encoding.ASCII.GetBytes(ownerHash), Encoding.ASCII.GetBytes(OwnerHash(ownerId))) &&
             properties.Value.ContentLength == photo.SizeBytes &&
             string.Equals(properties.Value.ContentType, photo.ContentType, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public async Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(storageKey) ||
+            storageKey.Contains("..", StringComparison.Ordinal) ||
+            !storageKey.StartsWith("complaints/", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var container = GetContainer();
+        if (!(await container.ExistsAsync(ct)).Value)
+        {
+            return null;
+        }
+
+        var blob = container.GetBlobClient(storageKey);
+        if (!(await blob.ExistsAsync(ct)).Value)
+        {
+            return null;
+        }
+
+        return await blob.OpenReadAsync(cancellationToken: ct);
     }
 
     private BlobContainerClient GetContainer()

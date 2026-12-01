@@ -10,6 +10,13 @@
       "RateLimitOptions": { "EnableRateLimiting": true, "ClientIdHeader": "X-CV-Rate-Client", "Period": "1m", "PeriodTimespan": 60, "Limit": 100 }
     },
     {
+      "UpstreamPathTemplate": "/api/v1/grievances/public",
+      "DownstreamPathTemplate": "/api/v1/grievances/public",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "grievance-api", "Port": 8080 } ]
+    },
+    {
       "UpstreamPathTemplate": "/api/v1/grievances/{everything}",
       "DownstreamPathTemplate": "/api/v1/grievances/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT" ],
@@ -24,6 +31,14 @@
       "UpstreamHttpMethod": [ "GET" ],
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ]
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/departments/mine",
+      "DownstreamPathTemplate": "/api/v1/departments/mine",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "department-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/v1/departments/{id}",
@@ -113,6 +128,14 @@
     {
       "UpstreamPathTemplate": "/api/v1/sla/report",
       "DownstreamPathTemplate": "/api/v1/sla/report",
+      "UpstreamHttpMethod": [ "GET" ],
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "status-api", "Port": 8080 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/v1/sla/analytics",
+      "DownstreamPathTemplate": "/api/v1/sla/analytics",
       "UpstreamHttpMethod": [ "GET" ],
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "status-api", "Port": 8080 } ],

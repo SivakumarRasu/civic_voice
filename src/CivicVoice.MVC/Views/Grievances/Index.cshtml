@@ -1,156 +1,179 @@
 @model CivicVoice.Web.ViewModels.GrievanceListViewModel
-
 @{
-    ViewData["Title"] = "Public Grievance Registry";
+    var isCitizen = User.IsInRole("Citizen");
+    var isOfficer = User.IsInRole("DepartmentOfficer");
+    var title = isCitizen ? "My cases" : isOfficer ? "Department cases" : "All cases";
+    var listPath = isCitizen ? "/citizen/cases" : isOfficer ? "/officer/cases" : "/commissioner/cases";
+    ViewData["Title"] = title;
+    var startItem = Model.TotalCount == 0 ? 0 : (Model.Page - 1) * Model.PageSize + 1;
+    var endItem = Math.Min(Model.Page * Model.PageSize, Model.TotalCount);
+    var clearPath = listPath;
 }
 
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+<div class="page-heading">
     <div>
-        <h2 class="fw-bold mb-1"><i class="bi bi-card-list me-2 text-primary"></i>Public Grievance Registry</h2>
-        <p class="text-muted mb-0">Search, monitor, and track municipal complaints across wards</p>
+        <span class="eyebrow">Case management</span>
+        <h2>@title</h2>
+        <p>
+            @if (isCitizen)
+            {
+                <span>Search and track grievances submitted from your account.</span>
+            }
+            else if (isOfficer)
+            {
+                <span>View cases within your authorized department assignment.</span>
+            }
+            else
+            {
+                <span>Review city-wide grievance activity and service deadlines.</span>
+            }
+        </p>
     </div>
-    <div class="d-flex gap-2">
-        <a id="btnExportCsv" asp-action="ExportCsv" 
-           asp-route-searchTerm="@Model.SearchTerm" 
-           asp-route-status="@Model.Status" 
-           asp-route-wardId="@Model.WardId" 
-           asp-route-departmentId="@Model.DepartmentId" 
-           class="btn btn-outline-secondary rounded-pill px-3 shadow-sm">
-            <i class="bi bi-file-earmark-spreadsheet me-1 text-success"></i> Export CSV
+    @if (isCitizen)
+    {
+        <a class="btn btn-primary" href="/citizen/report"><i class="bi bi-plus-circle me-1"></i>Report a grievance</a>
+    }
+    else if (User.IsInRole("Commissioner"))
+    {
+        <a class="btn btn-outline-primary" asp-action="ExportCsv"
+           asp-route-searchTerm="@Model.SearchTerm" asp-route-status="@Model.Status"
+           asp-route-wardId="@Model.WardId" asp-route-departmentId="@Model.DepartmentId">
+            <i class="bi bi-download me-1"></i>Export CSV
         </a>
-        <a asp-action="Create" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">
-            <i class="bi bi-plus-circle me-1"></i> New Complaint
-        </a>
-    </div>
+    }
 </div>
 
-<!-- Live Filter Card -->
-<div class="civic-card p-3 mb-4">
-    <form id="filterForm" method="get" asp-action="Index" class="row g-2 align-items-center">
-        <!-- Live Search Input -->
-        <div class="col-md-4">
+<form id="filterForm" method="get" action="@listPath" class="filter-toolbar mb-4">
+    <input type="hidden" name="page" value="1" />
+    <div class="row g-3 align-items-end">
+        <div class="col-lg-4">
+            <label asp-for="SearchTerm" class="form-label small fw-semibold">Search cases</label>
             <div class="input-group">
-                <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                <input type="text" id="searchTermInput" name="searchTerm" class="form-control border-start-0 ps-0" 
-                       placeholder="Search description, ward, category..." value="@Model.SearchTerm" autocomplete="off" />
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input asp-for="SearchTerm" class="form-control" placeholder="Reference description..." />
             </div>
         </div>
-
-        <!-- Status Filter -->
-        <div class="col-md-2">
-            <select id="statusSelect" name="status" class="form-select" asp-for="Status" asp-items="Html.GetEnumSelectList<CivicVoice.Domain.Enums.GrievanceStatus>()">
-                <option value="">-- All Statuses --</option>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="Status" class="form-label small fw-semibold">Status</label>
+            <select asp-for="Status" class="form-select" asp-items="Html.GetEnumSelectList<GrievanceStatus>()">
+                <option value="">All statuses</option>
             </select>
         </div>
-
-        <!-- Ward Filter (Phase 8 Session memory) -->
-        <div class="col-md-2">
-            <select id="wardSelect" name="wardId" class="form-select" asp-for="WardId" asp-items="Model.Wards">
-                <option value="">-- All Wards --</option>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="DepartmentId" class="form-label small fw-semibold">Department</label>
+            <select asp-for="DepartmentId" class="form-select" asp-items="Model.Departments">
+                <option value="">All departments</option>
             </select>
         </div>
-
-        <!-- Department Filter -->
-        <div class="col-md-2">
-            <select id="departmentSelect" name="departmentId" class="form-select" asp-for="DepartmentId" asp-items="Model.Departments">
-                <option value="">-- All Departments --</option>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="CategoryId" class="form-label small fw-semibold">Category</label>
+            <select asp-for="CategoryId" class="form-select" asp-items="Model.Categories">
+                <option value="">All categories</option>
             </select>
         </div>
-
-        <!-- Overdue SLA Breached Toggle -->
-        <div class="col-md-2">
-            <div class="form-check form-switch pt-2">
-                <input class="form-check-input" type="checkbox" id="overdueOnlyCheck" name="overdueOnly" value="true" @(Model.OverdueOnly ? "checked" : "")>
-                <label class="form-check-label small fw-semibold text-danger" for="overdueOnlyCheck">
-                    <i class="bi bi-exclamation-triangle"></i> Overdue Only
-                </label>
-            </div>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="WardId" class="form-label small fw-semibold">Ward</label>
+            <select asp-for="WardId" class="form-select" asp-items="Model.Wards">
+                <option value="">All wards</option>
+            </select>
         </div>
-    </form>
-</div>
-
-<!-- Table Card with Live AJAX Target -->
-<div class="civic-card p-0 overflow-hidden">
-    <div class="p-3 bg-light border-bottom d-flex justify-content-between align-items-center">
-        <span class="small fw-semibold text-muted">
-            <i class="bi bi-funnel me-1"></i> Live Results <span id="loadingSpinner" class="spinner-border spinner-border-sm text-primary ms-2 d-none" role="status"></span>
-        </span>
-        <span class="badge bg-secondary rounded-pill">Phase 9 AJAX Live Filter Enabled</span>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="FromDate" class="form-label small fw-semibold">Reported from</label>
+            <input asp-for="FromDate" type="date" class="form-control" />
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="ToDate" class="form-label small fw-semibold">Reported to</label>
+            <input asp-for="ToDate" type="date" class="form-control" />
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label small fw-semibold" for="slaStatus">SLA status</label>
+            <select asp-for="SlaStatus" class="form-select">
+                <option value="">All SLA states</option>
+                <option value="on-track">Within deadline</option>
+                <option value="breached">Overdue</option>
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="SortBy" class="form-label small fw-semibold">Sort by</label>
+            <select asp-for="SortBy" class="form-select">
+                <option value="created">Reported date</option>
+                <option value="deadline">SLA deadline</option>
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label small fw-semibold" for="sortDescending">Order</label>
+            <select asp-for="SortDescending" class="form-select">
+                <option value="true">Newest / latest first</option>
+                <option value="false">Oldest / earliest first</option>
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label asp-for="PageSize" class="form-label small fw-semibold">Rows per page</label>
+            <select asp-for="PageSize" class="form-select">
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Apply</button>
+            <a class="btn btn-outline-secondary" href="@clearPath" aria-label="Clear all filters"><i class="bi bi-x-lg"></i></a>
+        </div>
     </div>
+</form>
 
+<section class="table-card">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-bottom">
+        <div><strong>@Model.TotalCount</strong> matching cases</div>
+        <div class="small text-muted">
+            @if (Model.TotalCount > 0)
+            {
+                <span>Showing @startItem–@endItem</span>
+            }
+            else
+            {
+                <span>No results for the selected filters</span>
+            }
+        </div>
+    </div>
     <div class="table-responsive">
-        <table class="table civic-table mb-0">
+        <table class="table civic-table align-middle">
             <thead>
                 <tr>
-                    <th style="width: 100px;">Grievance ID</th>
-                    <th>Description</th>
-                    <th>Municipal Ward</th>
-                    <th>Category &amp; Department</th>
-                    <th>Status</th>
-                    <th>SLA Deadline</th>
-                    <th class="text-end">Action</th>
+                    <th>Reference</th><th>Description / reported</th><th>Ward</th><th>Department / category</th>
+                    <th>Status</th><th>SLA deadline</th><th></th>
                 </tr>
             </thead>
-            <tbody id="grievanceTableBody">
+            <tbody>
                 @await Html.PartialAsync("_GrievanceRows", Model.Grievances)
             </tbody>
         </table>
     </div>
-</div>
-
-@section Scripts {
-<script>
-    // ── Phase 9: Debounced AJAX Search and Filtering ─────────────────────────
-    let debounceTimer;
-
-    function fetchGrievancesAjax() {
-        const searchTerm = document.getElementById('searchTermInput').value;
-        const status = document.getElementById('statusSelect').value;
-        const wardId = document.getElementById('wardSelect').value;
-        const departmentId = document.getElementById('departmentSelect').value;
-        const overdueOnly = document.getElementById('overdueOnlyCheck').checked;
-
-        const spinner = document.getElementById('loadingSpinner');
-        spinner.classList.remove('d-none');
-
-        const params = new URLSearchParams({
-            searchTerm: searchTerm,
-            status: status,
-            wardId: wardId,
-            departmentId: departmentId,
-            overdueOnly: overdueOnly
-        });
-
-        // Update CSV Export link dynamically to match filters
-        const btnExport = document.getElementById('btnExportCsv');
-        btnExport.href = `@Url.Action("ExportCsv", "Grievances")?` + params.toString();
-
-        fetch(`@Url.Action("SearchAjax", "Grievances")?` + params.toString())
-            .then(response => {
-                if (!response.ok) throw new Error('Network response error');
-                return response.text();
-            })
-            .then(html => {
-                document.getElementById('grievanceTableBody').innerHTML = html;
-            })
-            .catch(err => {
-                console.error('AJAX search failed:', err);
-            })
-            .finally(() => {
-                spinner.classList.add('d-none');
-            });
+    @if (Model.TotalPages > 1)
+    {
+        <nav class="d-flex justify-content-between align-items-center gap-2 p-3 border-top" aria-label="Case pages">
+            <span class="small text-muted">Page @Model.Page of @Model.TotalPages</span>
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
+                    <a class="page-link" asp-controller="Grievances" asp-action="Index"
+                       asp-route-page="@(Model.Page - 1)" asp-route-pageSize="@Model.PageSize"
+                       asp-route-searchTerm="@Model.SearchTerm" asp-route-status="@Model.Status"
+                       asp-route-departmentId="@Model.DepartmentId" asp-route-categoryId="@Model.CategoryId"
+                       asp-route-wardId="@Model.WardId" asp-route-fromDate="@Model.FromDate?.ToString("yyyy-MM-dd")"
+                       asp-route-toDate="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-slaStatus="@Model.SlaStatus"
+                       asp-route-sortBy="@Model.SortBy" asp-route-sortDescending="@Model.SortDescending">Previous</a>
+                </li>
+                <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
+                    <a class="page-link" asp-controller="Grievances" asp-action="Index"
+                       asp-route-page="@(Model.Page + 1)" asp-route-pageSize="@Model.PageSize"
+                       asp-route-searchTerm="@Model.SearchTerm" asp-route-status="@Model.Status"
+                       asp-route-departmentId="@Model.DepartmentId" asp-route-categoryId="@Model.CategoryId"
+                       asp-route-wardId="@Model.WardId" asp-route-fromDate="@Model.FromDate?.ToString("yyyy-MM-dd")"
+                       asp-route-toDate="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-slaStatus="@Model.SlaStatus"
+                       asp-route-sortBy="@Model.SortBy" asp-route-sortDescending="@Model.SortDescending">Next</a>
+                </li>
+            </ul>
+        </nav>
     }
-
-    // Debounce search text input
-    document.getElementById('searchTermInput').addEventListener('input', function () {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(fetchGrievancesAjax, 300);
-    });
-
-    // Immediate AJAX fetch on select or checkbox changes
-    document.getElementById('statusSelect').addEventListener('change', fetchGrievancesAjax);
-    document.getElementById('wardSelect').addEventListener('change', fetchGrievancesAjax);
-    document.getElementById('departmentSelect').addEventListener('change', fetchGrievancesAjax);
-    document.getElementById('overdueOnlyCheck').addEventListener('change', fetchGrievancesAjax);
-</script>
-}
+</section>

@@ -113,6 +113,167 @@ public sealed class StatusService(StatusDbContext db)
             new SlaReportItem(x.DepartmentId, x.Total, x.Open, x.Breached, x.Resolved)).ToList();
     }
 
+    public async Task<SlaAnalyticsResponse> GetAnalyticsAsync(
+        DateTime? fromUtc,
+        DateTime? toUtc,
+        int? departmentId,
+        int? categoryId,
+        GrievanceStatusCode? status,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        if (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value ||
+            departmentId is <= 0 ||
+            categoryId is <= 0 ||
+            status.HasValue && !Enum.IsDefined(status.Value))
+        {
+            throw new CivicVoiceApiException(422, "Invalid analytics filters",
+                "Date ranges, department, category, or status filters are invalid.");
+        }
+
+        var tracking = db.SlaTracking.AsNoTracking().AsQueryable();
+        if (fromUtc.HasValue)
+        {
+            tracking = tracking.Where(item => item.CreatedAtUtc >= fromUtc.Value.ToUniversalTime());
+        }
+
+        if (toUtc.HasValue)
+        {
+            tracking = tracking.Where(item => item.CreatedAtUtc <= toUtc.Value.ToUniversalTime());
+        }
+
+        if (departmentId.HasValue)
+        {
+            tracking = tracking.Where(item => item.DepartmentId == departmentId.Value);
+        }
+
+        if (categoryId.HasValue)
+        {
+            tracking = tracking.Where(item => item.CategoryId == categoryId.Value);
+        }
+
+        if (status.HasValue)
+        {
+            tracking = tracking.Where(item => item.CurrentStatus == status.Value);
+        }
+
+        var activeStatuses = new[]
+        {
+            GrievanceStatusCode.Submitted,
+            GrievanceStatusCode.Assigned,
+            GrievanceStatusCode.InProgress
+        };
+        var totalTracked = await tracking.CountAsync(ct);
+        var activeCases = await tracking.CountAsync(item => activeStatuses.Contains(item.CurrentStatus), ct);
+        var approachingDeadline = await tracking.CountAsync(item =>
+            activeStatuses.Contains(item.CurrentStatus) &&
+            item.DeadlineUtc >= nowUtc &&
+            item.DeadlineUtc <= nowUtc.AddHours(24), ct);
+        var breachedCases = await tracking.CountAsync(item =>
+            activeStatuses.Contains(item.CurrentStatus) && item.DeadlineUtc < nowUtc, ct);
+        var resolvedCases = await tracking.CountAsync(
+            item => item.CurrentStatus == GrievanceStatusCode.Resolved, ct);
+        var resolvedOnTime = await tracking.CountAsync(
+            item => item.CurrentStatus == GrievanceStatusCode.Resolved &&
+                    item.LastUpdatedAtUtc <= item.DeadlineUtc, ct);
+        double? averageResolutionSeconds = resolvedCases == 0
+            ? null
+            : await tracking
+                .Where(item => item.CurrentStatus == GrievanceStatusCode.Resolved)
+                .AverageAsync(item => (double)EF.Functions.DateDiffSecond(
+                    item.CreatedAtUtc, item.LastUpdatedAtUtc), ct);
+
+        var departments = await tracking.GroupBy(item => item.DepartmentId)
+            .Select(group => new SlaDepartmentMetric(
+                group.Key,
+                group.Count(),
+                group.Count(item => activeStatuses.Contains(item.CurrentStatus)),
+                group.Count(item => item.CurrentStatus == GrievanceStatusCode.Resolved),
+                group.Count(item => activeStatuses.Contains(item.CurrentStatus) && item.DeadlineUtc < nowUtc)))
+            .OrderBy(item => item.DepartmentId)
+            .ToListAsync(ct);
+
+        var createdByMonth = await tracking
+            .GroupBy(item => new { item.CreatedAtUtc.Year, item.CreatedAtUtc.Month })
+            .Select(group => new { group.Key.Year, group.Key.Month, Count = group.Count() })
+            .ToListAsync(ct);
+        var resolvedHistory = db.StatusHistory.AsNoTracking()
+            .Where(item => item.NewStatus == GrievanceStatusCode.Resolved &&
+                           tracking.Any(tracked => tracked.GrievanceId == item.GrievanceId));
+        if (fromUtc.HasValue)
+        {
+            resolvedHistory = resolvedHistory.Where(item => item.ChangedAtUtc >= fromUtc.Value.ToUniversalTime());
+        }
+
+        if (toUtc.HasValue)
+        {
+            resolvedHistory = resolvedHistory.Where(item => item.ChangedAtUtc <= toUtc.Value.ToUniversalTime());
+        }
+
+        var resolvedByMonth = await resolvedHistory
+            .GroupBy(item => new { item.ChangedAtUtc.Year, item.ChangedAtUtc.Month })
+            .Select(group => new { group.Key.Year, group.Key.Month, Count = group.Count() })
+            .ToListAsync(ct);
+        var resolvedCounts = resolvedByMonth.ToDictionary(
+            item => (item.Year, item.Month), item => item.Count);
+        var trends = createdByMonth.Select(item => new SlaTrendPoint(
+                item.Year,
+                item.Month,
+                item.Count,
+                resolvedCounts.GetValueOrDefault((item.Year, item.Month))))
+            .Concat(resolvedByMonth
+                .Where(item => createdByMonth.All(created =>
+                    created.Year != item.Year || created.Month != item.Month))
+                .Select(item => new SlaTrendPoint(item.Year, item.Month, 0, item.Count)))
+            .OrderBy(item => item.Year)
+            .ThenBy(item => item.Month)
+            .ToList();
+
+        var trackedIds = tracking.Select(item => item.GrievanceId);
+        var escalations = await db.EscalationHistory.AsNoTracking()
+            .Where(item => trackedIds.Contains(item.GrievanceId))
+            .OrderByDescending(item => item.EscalatedAtUtc)
+            .Take(10)
+            .Select(item => new EscalationResponse(
+                item.EventId, item.GrievanceId, item.DepartmentId, item.Level,
+                item.Reason, item.EscalatedBy, item.EscalatedAtUtc))
+            .ToListAsync(ct);
+        if (fromUtc.HasValue)
+        {
+            escalations = escalations
+                .Where(item => item.EscalatedAtUtc >= fromUtc.Value.ToUniversalTime()).ToList();
+        }
+
+        if (toUtc.HasValue)
+        {
+            escalations = escalations
+                .Where(item => item.EscalatedAtUtc <= toUtc.Value.ToUniversalTime()).ToList();
+        }
+
+        var breaches = await tracking
+            .Where(item => activeStatuses.Contains(item.CurrentStatus) && item.DeadlineUtc < nowUtc)
+            .OrderBy(item => item.DeadlineUtc)
+            .Take(50)
+            .Select(item => new SlaBreachResponse(
+                item.GrievanceId, item.DepartmentId, item.CategoryId, item.DeadlineUtc,
+                item.CurrentStatus, (int)Math.Floor((nowUtc - item.DeadlineUtc).TotalHours)))
+            .ToListAsync(ct);
+
+        return new SlaAnalyticsResponse(
+            totalTracked,
+            activeCases,
+            approachingDeadline,
+            breachedCases,
+            resolvedCases,
+            resolvedOnTime,
+            resolvedCases == 0 ? null : resolvedOnTime * 100d / resolvedCases,
+            averageResolutionSeconds / 3600d,
+            departments,
+            trends,
+            escalations,
+            breaches);
+    }
+
     public async Task<EscalationResponse> EscalateAsync(
         Guid eventId, int grievanceId, string reason, string escalatedBy, DateTime nowUtc, CancellationToken ct)
     {

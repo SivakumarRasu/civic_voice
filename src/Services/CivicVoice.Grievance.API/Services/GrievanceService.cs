@@ -121,6 +121,20 @@ public sealed class GrievanceService(
             throw new CivicVoiceApiException(422, "Invalid status", "The requested grievance status is not valid.");
         }
 
+        if (queryParameters.FromUtc.HasValue && queryParameters.ToUtc.HasValue &&
+            queryParameters.FromUtc.Value > queryParameters.ToUtc.Value)
+        {
+            throw new CivicVoiceApiException(422, "Invalid date range",
+                "The start date must be on or before the end date.");
+        }
+
+        if (queryParameters.SlaStatus is not null &&
+            queryParameters.SlaStatus is not ("breached" or "on-track"))
+        {
+            throw new CivicVoiceApiException(422, "Invalid SLA filter",
+                "SLA status must be either breached or on-track.");
+        }
+
         IQueryable<GrievanceRecord> query = db.Grievances.AsNoTracking().Include(x => x.Attachments);
         if (!string.IsNullOrWhiteSpace(enforcedCitizenId))
         {
@@ -152,6 +166,34 @@ public sealed class GrievanceService(
             query = query.Where(x => x.Status == queryParameters.Status.Value);
         }
 
+        if (queryParameters.FromUtc.HasValue)
+        {
+            query = query.Where(x =>
+                x.CreatedAtUtc >= queryParameters.FromUtc.Value.ToUniversalTime());
+        }
+
+        if (queryParameters.ToUtc.HasValue)
+        {
+            query = query.Where(x =>
+                x.CreatedAtUtc <= queryParameters.ToUtc.Value.ToUniversalTime());
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (queryParameters.OverdueOnly || queryParameters.SlaStatus == "breached")
+        {
+            query = query.Where(x =>
+                x.Status != GrievanceStatusCode.Resolved &&
+                x.Status != GrievanceStatusCode.Rejected &&
+                x.DueAtUtc < now);
+        }
+        else if (queryParameters.SlaStatus == "on-track")
+        {
+            query = query.Where(x =>
+                x.Status != GrievanceStatusCode.Resolved &&
+                x.Status != GrievanceStatusCode.Rejected &&
+                x.DueAtUtc >= now);
+        }
+
         if (!string.IsNullOrWhiteSpace(queryParameters.Search))
         {
             var term = queryParameters.Search.Trim();
@@ -159,7 +201,19 @@ public sealed class GrievanceService(
         }
 
         var totalCount = await query.CountAsync(ct);
-        var records = await query.OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+        var ordered = queryParameters.SortBy?.ToLowerInvariant() switch
+        {
+            "deadline" => queryParameters.SortDescending
+                ? query.OrderByDescending(x => x.DueAtUtc)
+                : query.OrderBy(x => x.DueAtUtc),
+            "oldest" => queryParameters.SortDescending
+                ? query.OrderByDescending(x => x.CreatedAtUtc)
+                : query.OrderBy(x => x.CreatedAtUtc),
+            _ => queryParameters.SortDescending
+                ? query.OrderByDescending(x => x.CreatedAtUtc)
+                : query.OrderBy(x => x.CreatedAtUtc)
+        };
+        var records = await ordered.ThenByDescending(x => x.Id)
             .Skip((queryParameters.Page - 1) * queryParameters.PageSize)
             .Take(queryParameters.PageSize)
             .ToListAsync(ct);

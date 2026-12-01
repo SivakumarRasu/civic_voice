@@ -62,4 +62,7 @@ internal sealed class FakeBlobAttachmentStorage : IBlobAttachmentStorage
 
     public Task<bool> IsOwnedAsync(PhotographMetadataRequest photo, string ownerId, CancellationToken ct) =>
         Task.FromResult(Owned);
+
+    public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct) =>
+        Task.FromResult<Stream?>(null);
 }

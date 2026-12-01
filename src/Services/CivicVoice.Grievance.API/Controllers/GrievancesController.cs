@@ -64,6 +64,26 @@ public sealed class GrievancesController(
         return Ok(ApplyPrivacyMask(page));
     }
 
+    [HttpGet("public")]
+    [AllowAnonymous]
+    public async Task<ActionResult<PagedResponse<PublicGrievanceResponse>>> GetPublic(
+        [FromQuery] GrievanceListQuery query, CancellationToken ct)
+    {
+        var page = await service.SearchAsync(query, null, ct);
+        var items = page.Items.Select(grievance => new PublicGrievanceResponse(
+            grievance.Id,
+            grievance.WardId,
+            grievance.CategoryId,
+            grievance.DepartmentId,
+            grievance.Description,
+            grievance.IsAnonymous,
+            grievance.Status,
+            grievance.CreatedAtUtc,
+            grievance.DueAtUtc)).ToList();
+        return Ok(new PagedResponse<PublicGrievanceResponse>(
+            items, page.Page, page.PageSize, page.TotalCount, page.TotalPages));
+    }
+
     [HttpGet("department/{departmentId:int}")]
     [Authorize(Roles = "DepartmentOfficer,Commissioner")]
     public Task<ActionResult<PagedResponse<GrievanceResponse>>> GetByDepartment(
@@ -104,6 +124,41 @@ public sealed class GrievancesController(
 
         SetEntityTag(grievance.RowVersion);
         return Ok(ApplyPrivacyMask(grievance));
+    }
+
+    [HttpGet("{id:int}/attachments/{attachmentId:long}")]
+    [Authorize]
+    public async Task<IActionResult> GetAttachment(
+        int id, long attachmentId, [FromQuery] bool download, CancellationToken ct)
+    {
+        var grievance = await service.GetAsync(id, ct);
+        if (grievance is null)
+        {
+            return NotFound();
+        }
+
+        if (!await CanReadAsync(grievance, ct))
+        {
+            return User.IsInRole("Citizen") ? NotFound() : Forbid();
+        }
+
+        var attachment = grievance.Attachments.SingleOrDefault(item => item.Id == attachmentId);
+        if (attachment is null)
+        {
+            return NotFound();
+        }
+
+        var stream = await blobStorage.OpenReadAsync(attachment.StorageKey, ct);
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        var fileName = Path.GetFileName(attachment.FileName);
+        return download
+            ? File(stream, attachment.ContentType, fileName, enableRangeProcessing: true)
+            : File(stream, attachment.ContentType, enableRangeProcessing: true);
     }
 
     [HttpPut("{id:int}/status")]

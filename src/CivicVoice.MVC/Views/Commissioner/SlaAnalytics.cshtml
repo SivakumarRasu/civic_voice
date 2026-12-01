@@ -1,0 +1,188 @@
+@model CivicVoice.Web.ViewModels.SlaAnalyticsViewModel
+@{
+    ViewData["Title"] = "SLA analytics";
+    var maximumDepartmentTotal = Math.Max(1, Model.Departments.Select(item => item.TotalTracked).DefaultIfEmpty(0).Max());
+    var maximumTrend = Math.Max(1, Model.Trends.Select(item => Math.Max(item.Created, item.Resolved)).DefaultIfEmpty(0).Max());
+    var compliance = Model.CompliancePercentage is double percentage
+        ? Math.Clamp(percentage, 0, 100)
+        : 0;
+}
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Operational performance</span>
+        <h2>SLA analytics</h2>
+        <p>Service-level metrics reported by the Status Service.</p>
+    </div>
+    <a class="btn btn-outline-primary" asp-controller="Grievances" asp-action="Index"><i class="bi bi-inboxes me-1"></i>All cases</a>
+</div>
+
+<form method="get" action="/commissioner/sla" class="filter-toolbar mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label small fw-semibold" asp-for="FromUtc">From date</label>
+            <input class="form-control" asp-for="FromUtc" type="date" />
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label small fw-semibold" asp-for="ToUtc">To date</label>
+            <input class="form-control" asp-for="ToUtc" type="date" />
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label small fw-semibold" asp-for="DepartmentId">Department</label>
+            <select class="form-select" asp-for="DepartmentId" asp-items="Model.DepartmentsOptions"><option value="">All departments</option></select>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label small fw-semibold" asp-for="CategoryId">Category</label>
+            <select class="form-select" asp-for="CategoryId" asp-items="Model.CategoriesOptions"><option value="">All categories</option></select>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label small fw-semibold" asp-for="Status">Status</label>
+            <select class="form-select" asp-for="Status" asp-items="Html.GetEnumSelectList<GrievanceStatus>()"><option value="">All statuses</option></select>
+        </div>
+        <div class="col-sm-6 col-lg-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Apply</button>
+            <a class="btn btn-outline-secondary" href="/commissioner/sla" aria-label="Clear filters"><i class="bi bi-x-lg"></i></a>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3">
+    <div class="col-6 col-xl-3"><div class="metric-card"><div class="metric-card-label">Tracked cases</div><div class="metric-card-value">@Model.TotalTracked</div></div></div>
+    <div class="col-6 col-xl-3"><div class="metric-card amber"><div class="metric-card-label">Active SLA cases</div><div class="metric-card-value">@Model.ActiveCases</div></div></div>
+    <div class="col-6 col-xl-3"><div class="metric-card teal"><div class="metric-card-label">Due within 24 hours</div><div class="metric-card-value">@Model.ApproachingDeadline</div></div></div>
+    <div class="col-6 col-xl-3"><div class="metric-card red"><div class="metric-card-label">Active breaches</div><div class="metric-card-value">@Model.BreachedCases</div></div></div>
+</div>
+
+<div class="row g-4 dashboard-section">
+    <div class="col-xl-4">
+        <section class="surface-card h-100">
+            <div class="section-heading"><div><h3>On-time resolution</h3><p>Resolved cases completed by their deadline</p></div><i class="bi bi-pie-chart"></i></div>
+            @if (Model.CompliancePercentage is double complianceValue)
+            {
+                <div class="d-flex align-items-center gap-4 flex-wrap">
+                    <div class="sla-donut" style="--compliance: @compliance%"><div class="sla-donut-inner"><strong>@compliance.ToString("0.#")%</strong><span>on time</span></div></div>
+                    <div class="small text-muted"><strong class="d-block text-dark">@Model.ResolvedOnTime / @Model.ResolvedCases</strong>resolved within target</div>
+                </div>
+            }
+            else
+            {
+                <div class="empty-state py-4"><i class="bi bi-dash-circle"></i><strong>Not enough tracking data</strong><p class="small mb-0">Compliance is unavailable until resolved SLA records are synchronized.</p></div>
+            }
+            @if (Model.AverageResolutionHours is double average)
+            {
+                <div class="mt-4 pt-3 border-top"><span class="text-muted small">Average resolution time</span><strong class="d-block fs-5">@average.ToString("0.0") hours</strong></div>
+            }
+        </section>
+    </div>
+    <div class="col-xl-8">
+        <section class="surface-card h-100">
+            <div class="section-heading"><div><h3>Department performance</h3><p>Current status and active SLA breaches by department</p></div><i class="bi bi-bar-chart"></i></div>
+            @if (Model.Departments.Count == 0)
+            {
+                <div class="empty-state py-4"><i class="bi bi-bar-chart"></i><strong>No department metrics</strong><p class="small mb-0">Metrics appear after the Status Service receives case events.</p></div>
+            }
+            else
+            {
+                <div class="chart-bars">
+                    @foreach (var department in Model.Departments)
+                    {
+                        var width = Math.Max(2, department.TotalTracked * 100d / maximumDepartmentTotal);
+                        <div class="chart-bar-row">
+                            <span class="text-truncate" title="@department.DepartmentName">@department.DepartmentName</span>
+                            <div class="chart-bar-track" aria-label="@department.TotalTracked tracked cases">
+                                <div class="chart-bar-fill" style="width: @width%"></div>
+                            </div>
+                            <strong>@department.TotalTracked</strong>
+                        </div>
+                        <div class="small text-muted ms-1 mb-2">@department.Resolved resolved · @department.Breached active breaches</div>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+<div class="row g-4 dashboard-section">
+    <div class="col-xl-7">
+        <section class="surface-card h-100">
+            <div class="section-heading"><div><h3>Monthly case trend</h3><p>Cases created and resolved by month</p></div><i class="bi bi-activity"></i></div>
+            @if (Model.Trends.Count == 0)
+            {
+                <div class="empty-state py-4"><i class="bi bi-activity"></i><strong>No trend data</strong><p class="small mb-0">The chart appears when tracked cases have activity.</p></div>
+            }
+            else
+            {
+                <div class="trend-list" role="img" aria-label="Monthly created and resolved case counts">
+                    @foreach (var point in Model.Trends)
+                    {
+                        var createdHeight = Math.Max(4, point.Created * 100d / maximumTrend);
+                        var resolvedHeight = Math.Max(4, point.Resolved * 100d / maximumTrend);
+                        <div class="trend-month">
+                            <div class="trend-bars">
+                                <span class="trend-bar" style="height: @createdHeight%" title="@point.Created created"></span>
+                                <span class="trend-bar resolved" style="height: @resolvedHeight%" title="@point.Resolved resolved"></span>
+                            </div>
+                            <span>@(new DateTime(point.Year, point.Month, 1).ToString("MMM yy"))</span>
+                        </div>
+                    }
+                </div>
+                <div class="small text-muted mt-3"><span class="trend-bar d-inline-block align-middle"></span> Created <span class="trend-bar resolved d-inline-block align-middle ms-3"></span> Resolved</div>
+            }
+        </section>
+    </div>
+    <div class="col-xl-5">
+        <section class="surface-card h-100">
+            <div class="section-heading"><div><h3>Recent escalations</h3><p>Commissioner escalation records</p></div><i class="bi bi-bell"></i></div>
+            @if (Model.RecentEscalations.Count == 0)
+            {
+                <div class="empty-state py-4"><i class="bi bi-bell-slash"></i><strong>No escalations recorded</strong><p class="small mb-0">Escalations will appear here when created.</p></div>
+            }
+            else
+            {
+                <div class="list-group list-group-flush">
+                    @foreach (var escalation in Model.RecentEscalations)
+                    {
+                        <a class="list-group-item list-group-item-action px-0" asp-controller="Grievances" asp-action="Details" asp-route-id="@escalation.GrievanceId">
+                            <div class="d-flex justify-content-between gap-2"><strong>Case #@escalation.GrievanceId · Level @escalation.Level</strong><small class="text-muted text-nowrap">@escalation.EscalatedAtUtc.ToLocalTime().ToString("MMM d")</small></div>
+                            <div class="small text-muted text-truncate">@escalation.Reason</div>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+<section class="surface-card dashboard-section">
+    <div class="section-heading"><div><h3>Active SLA breaches</h3><p>Cases currently overdue and still open</p></div><span class="badge text-bg-danger">@Model.Breaches.Count</span></div>
+    @if (Model.Breaches.Count == 0)
+    {
+        <div class="empty-state py-4"><i class="bi bi-check-circle"></i><strong>No active breaches in this view</strong><p class="small mb-0">No overdue active SLA records match the selected filters.</p></div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table civic-table align-middle">
+                <thead><tr><th>Case</th><th>Department</th><th>Category</th><th>Status</th><th>Deadline</th><th>Overdue</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var breach in Model.Breaches)
+                    {
+                        var departmentName = Model.Departments.FirstOrDefault(item => item.DepartmentId == breach.DepartmentId)?.DepartmentName ?? $"Department #{breach.DepartmentId}";
+                        <tr>
+                            <td class="fw-bold">#@breach.GrievanceId</td><td>@departmentName</td><td>#@breach.CategoryId</td>
+                            <td>@((GrievanceStatus)breach.CurrentStatus)</td>
+                            <td class="text-nowrap">@breach.DeadlineUtc.ToLocalTime().ToString("MMM d, yyyy HH:mm")</td>
+                            <td class="text-danger fw-semibold">@breach.HoursOverdue h</td>
+                            <td><a class="btn btn-sm btn-outline-primary" asp-controller="Grievances" asp-action="Details" asp-route-id="@breach.GrievanceId">Inspect</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.DataUnavailableMessage))
+{
+    <div class="alert alert-info mt-4"><i class="bi bi-info-circle me-2"></i>@Model.DataUnavailableMessage</div>
+}

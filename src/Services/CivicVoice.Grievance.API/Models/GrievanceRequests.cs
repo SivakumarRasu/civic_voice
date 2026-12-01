@@ -46,6 +46,12 @@ public sealed class GrievanceListQuery
     [Range(1, int.MaxValue)] public int? CategoryId { get; set; }
     [Range(1, int.MaxValue)] public int? DepartmentId { get; set; }
     public string? CitizenId { get; set; }
+    public DateTime? FromUtc { get; set; }
+    public DateTime? ToUtc { get; set; }
+    public bool OverdueOnly { get; set; }
+    [StringLength(20)] public string? SlaStatus { get; set; }
+    [StringLength(30)] public string? SortBy { get; set; }
+    public bool SortDescending { get; set; } = true;
 }
 
 public sealed record AttachmentResponse(
@@ -64,6 +70,17 @@ public sealed record GrievanceResponse(
     DateTime DueAtUtc,
     string RowVersion,
     IReadOnlyList<AttachmentResponse> Attachments);
+
+public sealed record PublicGrievanceResponse(
+    int Id,
+    int WardId,
+    int CategoryId,
+    int DepartmentId,
+    string Description,
+    bool IsAnonymous,
+    GrievanceStatusCode Status,
+    DateTime CreatedAtUtc,
+    DateTime DueAtUtc);
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,

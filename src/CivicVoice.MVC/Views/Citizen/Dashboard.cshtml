@@ -1,0 +1,118 @@
+@model CivicVoice.Web.ViewModels.CitizenDashboardViewModel
+@{
+    ViewData["Title"] = "Citizen dashboard";
+}
+
+<section class="citizen-welcome">
+    <div>
+        <p class="eyebrow">Citizen services</p>
+        <h2>Welcome, @Model.DisplayName</h2>
+        <p>Report a local issue and follow the progress of your cases in one place.</p>
+    </div>
+    <a class="btn btn-primary btn-lg" href="/citizen/report">
+        <i class="bi bi-plus-circle me-2"></i>Report a grievance
+    </a>
+</section>
+
+<div class="row g-3">
+    <div class="col-6 col-xl-3">
+        <div class="metric-card">
+            <div class="d-flex align-items-center justify-content-between">
+                <span class="metric-card-label">Your cases</span><span class="metric-card-icon"><i class="bi bi-folder2-open"></i></span>
+            </div>
+            <div class="metric-card-value">@Model.TotalGrievances</div>
+            <div class="small text-muted mt-2">All grievances you reported</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="metric-card amber">
+            <div class="d-flex align-items-center justify-content-between">
+                <span class="metric-card-label">Pending</span><span class="metric-card-icon"><i class="bi bi-hourglass-split"></i></span>
+            </div>
+            <div class="metric-card-value">@Model.PendingGrievances</div>
+            <div class="small text-muted mt-2">Submitted or awaiting assignment</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="metric-card teal">
+            <div class="d-flex align-items-center justify-content-between">
+                <span class="metric-card-label">In progress</span><span class="metric-card-icon"><i class="bi bi-arrow-repeat"></i></span>
+            </div>
+            <div class="metric-card-value">@Model.InProgressGrievances</div>
+            <div class="small text-muted mt-2">Being handled by the city</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="metric-card green">
+            <div class="d-flex align-items-center justify-content-between">
+                <span class="metric-card-label">Resolved</span><span class="metric-card-icon"><i class="bi bi-check2-circle"></i></span>
+            </div>
+            <div class="metric-card-value">@Model.ResolvedGrievances</div>
+            <div class="small text-muted mt-2">Cases marked resolved</div>
+        </div>
+    </div>
+</div>
+
+<section class="dashboard-section">
+    <div class="dashboard-section-header">
+        <h3>Recent updates to your cases</h3>
+        <a href="/citizen/cases">View all cases <i class="bi bi-arrow-right"></i></a>
+    </div>
+    @if (Model.RecentGrievances.Count == 0)
+    {
+        <div class="surface-card empty-state">
+            <i class="bi bi-inbox"></i>
+            <strong>No cases yet</strong>
+            <p class="mb-3">When you report a grievance, its status and updates will appear here.</p>
+            <a class="btn btn-primary" href="/citizen/report">Report your first grievance</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-card">
+            <div class="table-responsive">
+                <table class="table civic-table align-middle">
+                    <thead>
+                        <tr><th>Reference</th><th>Description</th><th>Department</th><th>Reported</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var grievance in Model.RecentGrievances)
+                        {
+                            var statusClass = grievance.Status switch
+                            {
+                                GrievanceStatus.Submitted => "badge-status-submitted",
+                                GrievanceStatus.Assigned => "badge-status-assigned",
+                                GrievanceStatus.InProgress => "badge-status-inprogress",
+                                GrievanceStatus.Resolved => "badge-status-resolved",
+                                GrievanceStatus.Rejected => "badge-status-rejected",
+                                _ => "bg-light text-dark"
+                            };
+                            <tr>
+                                <td><a class="fw-bold text-decoration-none" asp-controller="Grievances" asp-action="Details" asp-route-id="@grievance.GrievanceId">#@grievance.GrievanceId</a></td>
+                                <td><div class="text-truncate" style="max-width: 22rem;">@grievance.Description</div></td>
+                                <td>@(grievance.Category?.Department?.Name ?? "Assigned department")</td>
+                                <td>@grievance.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</td>
+                                <td><span class="badge-status @statusClass">@grievance.Status</span></td>
+                                <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-controller="Grievances" asp-action="Details" asp-route-id="@grievance.GrievanceId">View</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</section>
+
+<section class="dashboard-section">
+    <div class="surface-card">
+        <div class="section-heading">
+            <div><h3>How grievance reporting works</h3><p>Your report is routed to the responsible department with a service deadline.</p></div>
+            <i class="bi bi-info-circle"></i>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-4"><div class="d-flex gap-3"><span class="metric-card-icon">1</span><div><strong>Describe the issue</strong><p class="small text-muted mb-0">Choose its location and category, then provide clear details.</p></div></div></div>
+            <div class="col-md-4"><div class="d-flex gap-3"><span class="metric-card-icon">2</span><div><strong>Follow progress</strong><p class="small text-muted mb-0">See status changes and the target resolution date on your case.</p></div></div></div>
+            <div class="col-md-4"><div class="d-flex gap-3"><span class="metric-card-icon">3</span><div><strong>Share feedback</strong><p class="small text-muted mb-0">When a case is resolved, provide feedback about the outcome.</p></div></div></div>
+        </div>
+    </div>
+</section>

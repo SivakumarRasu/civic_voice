@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using CivicVoice.Web.ViewModels;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -63,16 +65,7 @@ public class AccountController : Controller
             }
 
             var roles = await _userManager.GetRolesAsync(user);
-            if (roles.Contains("Commissioner"))
-            {
-                return RedirectToAction("Dashboard", "Commissioner");
-            }
-            if (roles.Contains("DepartmentOfficer"))
-            {
-                return RedirectToAction("Dashboard", "Officer");
-            }
-
-            return RedirectToAction("Index", "Home");
+            return RedirectToRoleHome(roles);
         }
 
         ModelState.AddModelError(string.Empty, "Invalid password.");
@@ -117,12 +110,7 @@ public class AccountController : Controller
                 return Redirect(returnUrl);
             }
 
-            if (role!.Equals("commissioner", StringComparison.OrdinalIgnoreCase))
-                return RedirectToAction("Dashboard", "Commissioner");
-            if (role.Equals("officer", StringComparison.OrdinalIgnoreCase) || role.Equals("water", StringComparison.OrdinalIgnoreCase))
-                return RedirectToAction("Dashboard", "Officer");
-
-            return RedirectToAction("Index", "Home");
+            return RedirectToRoleHome(await _userManager.GetRolesAsync(user));
         }
 
         return RedirectToAction(nameof(Login));
@@ -172,12 +160,25 @@ public class AccountController : Controller
                 return View(vm);
             }
 
+            var nameClaimResult = await _userManager.AddClaimAsync(
+                user, new Claim(ClaimTypes.GivenName, vm.FullName.Trim()));
+            if (!nameClaimResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                foreach (var error in nameClaimResult.Errors)
+                {
+                    ModelState.AddModelError(string.Empty, error.Description);
+                }
+
+                return View(vm);
+            }
+
             await _signInManager.SignInAsync(user, isPersistent: false);
 
             _logger.LogInformation("New citizen account registered for {Email}.", vm.Email);
             TempData["SuccessMessage"] = $"Welcome {vm.FullName}! Your citizen account has been registered.";
 
-            return RedirectToAction("Index", "Home");
+            return RedirectToAction("Dashboard", "Citizen");
         }
 
         foreach (var error in result.Errors)
@@ -201,6 +202,144 @@ public class AccountController : Controller
     public IActionResult AccessDenied()
     {
         return View();
+    }
+
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> Profile()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null)
+        {
+            return Challenge();
+        }
+
+        return View(await BuildProfileViewModelAsync(user));
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Profile(AccountProfileViewModel vm)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null)
+        {
+            return Challenge();
+        }
+
+        if (!ModelState.IsValid)
+        {
+            vm = await BuildProfileViewModelAsync(user, vm.DisplayName, vm.PhoneNumber);
+            return View(vm);
+        }
+
+        var claims = await _userManager.GetClaimsAsync(user);
+        var existingName = claims.FirstOrDefault(claim => claim.Type == ClaimTypes.GivenName);
+        var nameResult = existingName is null
+            ? await _userManager.AddClaimAsync(user, new Claim(ClaimTypes.GivenName, vm.DisplayName.Trim()))
+            : await _userManager.ReplaceClaimAsync(
+                user, existingName, new Claim(ClaimTypes.GivenName, vm.DisplayName.Trim()));
+        AddIdentityErrors(nameResult);
+
+        if (!nameResult.Succeeded)
+        {
+            vm = await BuildProfileViewModelAsync(user, vm.DisplayName, vm.PhoneNumber);
+            return View(vm);
+        }
+
+        var phoneResult = await _userManager.SetPhoneNumberAsync(user, vm.PhoneNumber);
+        AddIdentityErrors(phoneResult);
+        if (!phoneResult.Succeeded)
+        {
+            vm = await BuildProfileViewModelAsync(user, vm.DisplayName, vm.PhoneNumber);
+            return View(vm);
+        }
+
+        await _signInManager.RefreshSignInAsync(user);
+        TempData["SuccessMessage"] = "Your profile has been updated.";
+        return RedirectToAction(nameof(Profile));
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel vm)
+    {
+        if (!ModelState.IsValid)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user is null)
+            {
+                return Challenge();
+            }
+
+            var profile = await BuildProfileViewModelAsync(user);
+            ViewData["PasswordErrors"] = ModelState.Values
+                .SelectMany(value => value.Errors)
+                .Select(error => error.ErrorMessage)
+                .ToArray();
+            return View("Profile", profile);
+        }
+
+        var currentUser = await _userManager.GetUserAsync(User);
+        if (currentUser is null)
+        {
+            return Challenge();
+        }
+
+        var result = await _userManager.ChangePasswordAsync(
+            currentUser, vm.CurrentPassword, vm.NewPassword);
+        if (!result.Succeeded)
+        {
+            ViewData["PasswordErrors"] = result.Errors.Select(error => error.Description).ToArray();
+            return View("Profile", await BuildProfileViewModelAsync(currentUser));
+        }
+
+        await _signInManager.RefreshSignInAsync(currentUser);
+        TempData["SuccessMessage"] = "Your password has been changed.";
+        return RedirectToAction(nameof(Profile));
+    }
+
+    private IActionResult RedirectToRoleHome(IList<string> roles)
+    {
+        if (roles.Contains("Commissioner"))
+        {
+            return RedirectToAction("Dashboard", "Commissioner");
+        }
+
+        if (roles.Contains("DepartmentOfficer"))
+        {
+            return RedirectToAction("Dashboard", "Officer");
+        }
+
+        return roles.Contains("Citizen")
+            ? RedirectToAction("Dashboard", "Citizen")
+            : RedirectToAction("Index", "Home");
+    }
+
+    private async Task<AccountProfileViewModel> BuildProfileViewModelAsync(
+        IdentityUser user, string? displayName = null, string? phoneNumber = null)
+    {
+        var claims = await _userManager.GetClaimsAsync(user);
+        var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? "User";
+        return new AccountProfileViewModel
+        {
+            DisplayName = displayName ?? claims.FirstOrDefault(claim => claim.Type == ClaimTypes.GivenName)?.Value
+                ?? user.UserName
+                ?? string.Empty,
+            Email = user.Email ?? string.Empty,
+            PhoneNumber = phoneNumber ?? user.PhoneNumber ?? string.Empty,
+            Role = role
+        };
+    }
+
+    private void AddIdentityErrors(IdentityResult result)
+    {
+        foreach (var error in result.Errors)
+        {
+            ModelState.AddModelError(string.Empty, error.Description);
+        }
     }
 
 }

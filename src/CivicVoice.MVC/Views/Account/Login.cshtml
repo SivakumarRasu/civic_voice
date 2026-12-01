@@ -3,77 +3,75 @@
 
 @{
     ViewData["Title"] = "Account Login";
+    Layout = "_AuthLayout";
 }
 
-<div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
-        <div class="text-center mb-4">
-            <div class="p-3 bg-primary bg-opacity-10 text-primary rounded-circle d-inline-flex mb-2">
-                <i class="bi bi-shield-lock-fill fs-2"></i>
-            </div>
-            <h3 class="fw-bold">Sign In to CivicVoice</h3>
-            <p class="text-muted small">Access your citizen complaints, officer queue, or commissioner dashboard</p>
-        </div>
+<div class="auth-card">
+    <div class="auth-intro">
+        <span class="auth-icon"><i class="bi bi-shield-lock"></i></span>
+        <p class="auth-kicker">Welcome back</p>
+        <h1>Sign in to CivicVoice</h1>
+        <p>Access your municipal services and case updates.</p>
+    </div>
 
-        @if (Environment.IsDevelopment())
-        {
-            <div class="card mb-4 border-primary border-opacity-25 bg-primary bg-opacity-10 rounded-4 p-3 shadow-sm">
-                <h6 class="fw-bold text-primary mb-2"><i class="bi bi-stars me-1"></i> Development Demo Logins</h6>
-                <div class="d-grid gap-2">
-                    @foreach (var demo in new[] {
-                        (Role: "citizen", Label: "Citizen", Email: "citizen@civicvoice.local"),
-                        (Role: "officer", Label: "Roads Department Officer", Email: "roads_officer@civicvoice.local"),
-                        (Role: "water", Label: "Water Department Officer", Email: "water_officer@civicvoice.local"),
-                        (Role: "commissioner", Label: "Municipal Commissioner", Email: "commissioner@civicvoice.local")
-                    })
-                    {
-                        <form asp-action="QuickLogin" method="post">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="role" value="@demo.Role" />
-                            <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill text-start px-3 bg-white w-100">
-                                @demo.Label (@demo.Email)
-                            </button>
-                        </form>
-                    }
-                </div>
-            </div>
-        }
-
-        <!-- Standard Login Form -->
-        <div class="civic-card">
-            <form asp-action="Login" method="post" novalidate>
+    <form asp-action="Login" method="post" id="loginForm" data-loading-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" asp-for="ReturnUrl" />
 
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger small rounded-3" role="alert"></div>
+                <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
 
                 <div class="mb-3">
-                    <label asp-for="EmailOrUsername" class="form-label fw-semibold">Email or Username</label>
-                    <input asp-for="EmailOrUsername" class="form-control" placeholder="name@civicvoice.local" />
+                    <label asp-for="EmailOrUsername" class="form-label fw-semibold">Email or username</label>
+                    <input asp-for="EmailOrUsername" class="form-control form-control-lg" autocomplete="username" placeholder="name@example.gov" />
                     <span asp-validation-for="EmailOrUsername" class="text-danger small"></span>
                 </div>
 
                 <div class="mb-3">
                     <label asp-for="Password" class="form-label fw-semibold">Password</label>
-                    <input asp-for="Password" class="form-control" type="password" placeholder="Password123!" />
+                    <div class="input-group input-group-lg">
+                        <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                        <button class="btn btn-outline-secondary password-toggle" type="button"
+                                data-toggle-password="#Password" aria-label="Show password" aria-pressed="false">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
                     <span asp-validation-for="Password" class="text-danger small"></span>
                 </div>
 
-                <div class="mb-3 form-check">
+                <div class="mb-4 form-check">
                     <input asp-for="RememberMe" class="form-check-input" />
-                    <label asp-for="RememberMe" class="form-check-label small">Remember me on this browser</label>
+                    <label asp-for="RememberMe" class="form-check-label">Remember me</label>
                 </div>
 
-                <button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-semibold shadow-sm">
-                    Sign In
+                <button type="submit" class="btn btn-primary btn-lg w-100" data-loading-button>
+                    <span class="button-label">Sign in</span>
+                    <span class="spinner-border spinner-border-sm ms-2 d-none" aria-hidden="true"></span>
                 </button>
-            </form>
+    </form>
 
-            <div class="text-center mt-3 pt-3 border-top small text-muted">
-                Don't have an account yet? <a asp-action="Register" class="text-primary fw-semibold text-decoration-none">Register here</a>
+    <div class="auth-switch">New to CivicVoice? <a asp-action="Register">Create a citizen account</a></div>
+
+    @if (Environment.IsDevelopment())
+    {
+        <details class="demo-access">
+            <summary><i class="bi bi-stars me-1"></i> Development demo access</summary>
+            <div class="demo-access-list">
+                @foreach (var demo in new[] {
+                    (Role: "citizen", Label: "Citizen", Email: "citizen@civicvoice.local"),
+                    (Role: "officer", Label: "Department officer", Email: "roads_officer@civicvoice.local"),
+                    (Role: "water", Label: "Water officer", Email: "water_officer@civicvoice.local"),
+                    (Role: "commissioner", Label: "Commissioner", Email: "commissioner@civicvoice.local")
+                })
+                {
+                    <form asp-action="QuickLogin" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="role" value="@demo.Role" />
+                        <button type="submit" class="btn btn-outline-primary btn-sm w-100">@demo.Label</button>
+                    </form>
+                }
             </div>
-        </div>
-    </div>
+        </details>
+    }
 </div>
 
 @section Scripts {

@@ -16,6 +16,19 @@ public sealed class DepartmentsController(DepartmentService service) : Controlle
     [AllowAnonymous]
     public Task<IReadOnlyList<DepartmentResponse>> Get(CancellationToken ct) => service.GetDepartmentsAsync(ct);
 
+    [HttpGet("mine")]
+    [Authorize(Roles = "DepartmentOfficer")]
+    public async Task<ActionResult<IReadOnlyList<DepartmentResponse>>> GetMine(CancellationToken ct)
+    {
+        var officerId = User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(officerId))
+        {
+            return Forbid();
+        }
+
+        return Ok(await service.GetOfficerDepartmentsAsync(officerId, ct));
+    }
+
     [HttpGet("{id:int}")]
     [AllowAnonymous]
     public async Task<ActionResult<DepartmentResponse>> GetById(int id, CancellationToken ct)

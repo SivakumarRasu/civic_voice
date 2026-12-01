@@ -1,4 +1,5 @@
 using CivicVoice.Shared.Security;
+using CivicVoice.Shared.Contracts;
 using CivicVoice.Status.API.Models;
 using CivicVoice.Status.API.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -34,6 +35,18 @@ public sealed class StatusController(StatusService service) : ControllerBase
     [Authorize(Roles = "Commissioner")]
     public Task<IReadOnlyList<SlaReportItem>> GetReport(CancellationToken ct) =>
         service.GetReportAsync(DateTime.UtcNow, ct);
+
+    [HttpGet("sla/analytics")]
+    [Authorize(Roles = "Commissioner")]
+    public Task<SlaAnalyticsResponse> GetAnalytics(
+        [FromQuery] DateTime? fromUtc,
+        [FromQuery] DateTime? toUtc,
+        [FromQuery] int? departmentId,
+        [FromQuery] int? categoryId,
+        [FromQuery] GrievanceStatusCode? status,
+        CancellationToken ct) =>
+        service.GetAnalyticsAsync(
+            fromUtc, toUtc, departmentId, categoryId, status, DateTime.UtcNow, ct);
 
     [HttpPost("sla/escalate")]
     [Authorize(Policy = ApiPolicies.CommissionerOrService)]

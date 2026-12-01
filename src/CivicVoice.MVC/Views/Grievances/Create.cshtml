@@ -17,7 +17,7 @@
         </div>
 
         <div class="civic-card">
-            <form asp-action="Create" method="post" enctype="multipart/form-data" novalidate>
+            <form asp-action="Create" method="post" enctype="multipart/form-data" data-loading-form>
                 @Html.AntiForgeryToken()
 
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4 rounded-3 small" role="alert"></div>
@@ -72,9 +72,11 @@
                     <label asp-for="Photo" class="form-label fw-semibold">
                         <i class="bi bi-camera text-success me-1"></i>Photo Evidence (Optional)
                     </label>
-                    <input asp-for="Photo" class="form-control" type="file" accept="image/jpeg,image/png,image/webp" />
+                    <input asp-for="Photo" class="form-control" type="file" accept="image/jpeg,image/png,image/webp"
+                           data-image-preview-input="#selectedPhotoPreview" />
                     <span asp-validation-for="Photo" class="text-danger small"></span>
                     <div class="form-text small">Supported formats: JPEG, PNG, WebP. Maximum size: 5 MB.</div>
+                    <img id="selectedPhotoPreview" class="attachment-thumbnail d-none mt-3" alt="Selected photo preview" />
                 </div>
 
                 <!-- Anonymous Complaint Checkbox -->
@@ -93,8 +95,9 @@
                 <!-- Form Action Buttons -->
                 <div class="d-flex justify-content-end gap-2">
                     <a asp-action="Index" class="btn btn-outline-secondary px-4 rounded-pill">Cancel</a>
-                    <button type="submit" class="btn btn-primary px-5 rounded-pill fw-semibold shadow-sm">
-                        <i class="bi bi-send-fill me-1"></i> Submit Grievance
+                    <button type="submit" class="btn btn-primary px-5 rounded-pill fw-semibold shadow-sm" data-loading-button>
+                        <span class="button-label"><i class="bi bi-send-fill me-1"></i> Submit grievance</span>
+                        <span class="spinner-border spinner-border-sm ms-2 d-none" aria-hidden="true"></span>
                     </button>
                 </div>
             </form>

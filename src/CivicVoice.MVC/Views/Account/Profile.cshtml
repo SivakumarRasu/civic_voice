@@ -1,0 +1,97 @@
+@model CivicVoice.Web.ViewModels.AccountProfileViewModel
+@{
+    ViewData["Title"] = "My account";
+    var passwordErrors = ViewData["PasswordErrors"] as IEnumerable<string> ?? [];
+}
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Account settings</span>
+        <h2>My account</h2>
+        <p>Manage your profile details and account security.</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-xl-4">
+        <section class="surface-card profile-summary">
+            <span class="profile-avatar">@string.Concat(Model.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])))</span>
+            <h3>@Model.DisplayName</h3>
+            <p>@Model.Email</p>
+            <span class="portal-role-tag">@Model.Role</span>
+            @if (User.IsInRole("DepartmentOfficer"))
+            {
+                <div class="profile-note"><i class="bi bi-info-circle"></i> Department membership is managed by municipal administrators.</div>
+            }
+        </section>
+    </div>
+    <div class="col-xl-8">
+        <section class="surface-card mb-4">
+            <div class="section-heading">
+                <div><h3>Profile information</h3><p>Your account identity is used for secure case access.</p></div>
+                <i class="bi bi-person-vcard"></i>
+            </div>
+            <form asp-action="Profile" method="post">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="DisplayName" class="form-label"></label>
+                        <input asp-for="DisplayName" class="form-control" autocomplete="name" />
+                        <span asp-validation-for="DisplayName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Email" class="form-label"></label>
+                        <input asp-for="Email" class="form-control" readonly />
+                        <div class="form-text">Email changes are not enabled for this account.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="PhoneNumber" class="form-label"></label>
+                        <input asp-for="PhoneNumber" class="form-control" autocomplete="tel" />
+                        <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+                    </div>
+                    <input asp-for="Role" type="hidden" />
+                </div>
+                <button type="submit" class="btn btn-primary mt-4">Save profile</button>
+            </form>
+        </section>
+
+        <section class="surface-card">
+            <div class="section-heading">
+                <div><h3>Change password</h3><p>Choose a strong password that you do not use elsewhere.</p></div>
+                <i class="bi bi-shield-lock"></i>
+            </div>
+            @if (passwordErrors.Any())
+            {
+                <div class="alert alert-danger" role="alert">
+                    @foreach (var error in passwordErrors)
+                    {
+                        <div>@error</div>
+                    }
+                </div>
+            }
+            <form asp-action="ChangePassword" method="post">
+                @Html.AntiForgeryToken()
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="CurrentPassword">Current password</label>
+                        <input class="form-control" id="CurrentPassword" name="CurrentPassword" type="password" autocomplete="current-password" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="NewPassword">New password</label>
+                        <input class="form-control" id="NewPassword" name="NewPassword" type="password" autocomplete="new-password" minlength="12" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="ConfirmPassword">Confirm new password</label>
+                        <input class="form-control" id="ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" minlength="12" required />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-outline-primary mt-4">Update password</button>
+            </form>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

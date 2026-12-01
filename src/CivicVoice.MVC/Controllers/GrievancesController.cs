@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using CivicVoice.Application.DTOs;
 using CivicVoice.Application.Interfaces;
+using CivicVoice.Domain.Entities;
 using CivicVoice.Domain.Enums;
 using CivicVoice.Web.Services;
 using CivicVoice.Web.ViewModels;
@@ -50,14 +51,63 @@ public class GrievancesController : Controller
 
     // ── Conventional & Session-Aware Listing ────────────────────────────────
     [Authorize(Roles = "Citizen,DepartmentOfficer,Commissioner")]
+    [HttpGet("/citizen/cases")]
+    [HttpGet("/commissioner/cases")]
+    [HttpGet("/officer/cases")]
     public async Task<IActionResult> Index(
         string? searchTerm,
         GrievanceStatus? status,
         int? wardId,
         int? departmentId,
         bool overdueOnly,
+        int? categoryId,
+        DateTime? fromDate,
+        DateTime? toDate,
+        string? slaStatus,
+        string? sortBy,
+        bool? sortDescending,
+        int? page,
+        int? pageSize,
         CancellationToken ct)
     {
+        var currentPage = page ?? 1;
+        var currentPageSize = pageSize ?? 20;
+        var normalizedSort = string.IsNullOrWhiteSpace(sortBy) ? "created" : sortBy.Trim().ToLowerInvariant();
+        var normalizedSlaStatus = overdueOnly ? "breached" : slaStatus?.Trim().ToLowerInvariant();
+        if (currentPage < 1 || currentPageSize is < 1 or > 100 ||
+            normalizedSort is not ("created" or "deadline") ||
+            normalizedSlaStatus is not (null or "breached" or "on-track") ||
+            fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date)
+        {
+            return BadRequest("One or more grievance list filters are invalid.");
+        }
+
+        IReadOnlyList<ApiDepartment>? apiOfficerDepartments = null;
+        HashSet<int>? legacyOfficerDepartmentIds = null;
+        if (User.IsInRole("DepartmentOfficer"))
+        {
+            if (_serviceApisEnabled)
+            {
+                apiOfficerDepartments = await _apiClient.GetMyDepartmentsAsync(ct);
+                if (departmentId.HasValue &&
+                    !apiOfficerDepartments.Any(department => department.Id == departmentId.Value))
+                {
+                    return Forbid();
+                }
+            }
+            else
+            {
+                legacyOfficerDepartmentIds = (await _assignmentRepository.GetByOfficerIdAsync(
+                    User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty, ct))
+                    .Select(assignment => assignment.DepartmentId)
+                    .ToHashSet();
+                if (departmentId.HasValue && !legacyOfficerDepartmentIds.Contains(departmentId.Value))
+                {
+                    return Forbid();
+                }
+            }
+        }
+
         // Session: Store harmless ward preference (Phase 8)
         if (wardId.HasValue)
         {
@@ -68,40 +118,138 @@ public class GrievancesController : Controller
             wardId = savedWard;
         }
 
-        var searchDto = new GrievanceSearchDto
+        DateTime? fromUtc = fromDate.HasValue
+            ? DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc)
+            : null;
+        DateTime? toUtc = toDate.HasValue
+            ? DateTime.SpecifyKind(toDate.Value.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc)
+            : null;
+        var search = new ApiGrievanceSearch(
+            SearchTerm: searchTerm,
+            Status: status,
+            WardId: wardId,
+            CategoryId: categoryId,
+            DepartmentId: departmentId,
+            FromUtc: fromUtc,
+            ToUtc: toUtc,
+            SortBy: normalizedSort,
+            SortDescending: sortDescending ?? true,
+            SlaStatus: normalizedSlaStatus);
+
+        IReadOnlyList<Grievance> pageResults;
+        int totalCount;
+        int totalPages;
+        IReadOnlyList<ApiWard>? serviceWards = null;
+        IReadOnlyList<ApiCategory>? serviceCategories = null;
+        IReadOnlyList<ApiDepartment>? serviceDepartments = null;
+
+        if (_serviceApisEnabled && !User.IsInRole("DepartmentOfficer"))
         {
-            SearchTerm = searchTerm,
-            Status = status,
-            WardId = wardId,
-            DepartmentId = departmentId
-        };
-        var results = (await SearchVisibleGrievancesAsync(searchDto, ct)).ToList();
-        if (overdueOnly)
+            var apiPage = User.IsInRole("Commissioner")
+                ? await _apiClient.GetGrievancesPageAsync(search, currentPage, currentPageSize, ct)
+                : await _apiClient.GetMyGrievancesPageAsync(search, currentPage, currentPageSize, ct);
+            serviceWards = await _apiClient.GetWardsAsync(ct);
+            serviceCategories = await _apiClient.GetCategoriesAsync(ct);
+            serviceDepartments = await _apiClient.GetDepartmentsAsync(ct);
+            pageResults = ApiGrievanceMapper.ToDomain(
+                apiPage.Items, serviceWards, serviceCategories, serviceDepartments);
+            totalCount = apiPage.TotalCount;
+            totalPages = Math.Max(1, apiPage.TotalPages);
+        }
+        else
         {
-            results = results.Where(g => g.Status != GrievanceStatus.Resolved
-                                      && g.Status != GrievanceStatus.Rejected
-                                      && g.DueAt < DateTime.UtcNow).ToList();
+            var searchDto = new GrievanceSearchDto
+            {
+                SearchTerm = searchTerm,
+                Status = status,
+                WardId = wardId,
+                DepartmentId = departmentId
+            };
+            var results = (await SearchVisibleGrievancesAsync(searchDto, ct)).ToList();
+            if (categoryId.HasValue)
+            {
+                results = results.Where(grievance => grievance.CategoryId == categoryId.Value).ToList();
+            }
+
+            if (fromUtc.HasValue)
+            {
+                results = results.Where(grievance => grievance.CreatedAt >= fromUtc.Value).ToList();
+            }
+
+            if (toUtc.HasValue)
+            {
+                results = results.Where(grievance => grievance.CreatedAt <= toUtc.Value).ToList();
+            }
+
+            if (normalizedSlaStatus == "breached")
+            {
+                results = results.Where(grievance =>
+                    grievance.Status is not GrievanceStatus.Resolved and not GrievanceStatus.Rejected &&
+                    grievance.DueAt < DateTime.UtcNow).ToList();
+            }
+            else if (normalizedSlaStatus == "on-track")
+            {
+                results = results.Where(grievance =>
+                    grievance.Status is not GrievanceStatus.Resolved and not GrievanceStatus.Rejected &&
+                    grievance.DueAt >= DateTime.UtcNow).ToList();
+            }
+
+            results = normalizedSort == "deadline"
+                ? (sortDescending ?? true
+                    ? results.OrderByDescending(grievance => grievance.DueAt).ToList()
+                    : results.OrderBy(grievance => grievance.DueAt).ToList())
+                : (sortDescending ?? true
+                    ? results.OrderByDescending(grievance => grievance.CreatedAt).ToList()
+                    : results.OrderBy(grievance => grievance.CreatedAt).ToList());
+            totalCount = results.Count;
+            totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)currentPageSize));
+            pageResults = results.Skip((currentPage - 1) * currentPageSize)
+                .Take(currentPageSize).ToList();
         }
 
-        var wards = await _wardService.GetAllWardsAsync(ct);
-        var departments = await _departmentService.GetAllDepartmentsAsync(ct);
+        var wards = _serviceApisEnabled
+            ? (serviceWards ?? await _apiClient.GetWardsAsync(ct)).Select(ward =>
+                new SelectListItem(ward.Name, ward.Id.ToString(), ward.Id == wardId)).ToList()
+            : (await _wardService.GetAllWardsAsync(ct)).Select(ward =>
+                new SelectListItem(ward.Name, ward.WardId.ToString(), ward.WardId == wardId)).ToList();
+        var departments = _serviceApisEnabled
+            ? (apiOfficerDepartments ?? serviceDepartments ?? await _apiClient.GetDepartmentsAsync(ct)).Select(department =>
+                new SelectListItem(department.Name, department.Id.ToString(), department.Id == departmentId)).ToList()
+            : (await GetLegacyDepartmentsForCurrentUserAsync(legacyOfficerDepartmentIds, ct)).Select(department =>
+                new SelectListItem(department.Name, department.DepartmentId.ToString(), department.DepartmentId == departmentId)).ToList();
+        var categories = _serviceApisEnabled
+            ? (serviceCategories ?? await _apiClient.GetCategoriesAsync(ct)).Select(category =>
+                new SelectListItem(category.Name, category.Id.ToString(), category.Id == categoryId)).ToList()
+            : (await _categoryService.GetAllWithDepartmentsAsync(ct)).Select(category =>
+                new SelectListItem(category.Name, category.CategoryId.ToString(), category.CategoryId == categoryId)).ToList();
 
         var vm = new GrievanceListViewModel
         {
-            Grievances = results,
+            Grievances = pageResults,
             SearchTerm = searchTerm,
             Status = status,
             WardId = wardId,
             DepartmentId = departmentId,
-            OverdueOnly = overdueOnly,
-            Wards = wards.Select(w => new SelectListItem(w.Name, w.WardId.ToString(), w.WardId == wardId)).ToList(),
-            Departments = departments.Select(d => new SelectListItem(d.Name, d.DepartmentId.ToString(), d.DepartmentId == departmentId)).ToList(),
-            TotalCount = results.Count,
-            OpenCount = results.Count(g => g.Status != GrievanceStatus.Resolved && g.Status != GrievanceStatus.Rejected),
-            ResolvedCount = results.Count(g => g.Status == GrievanceStatus.Resolved),
-            BreachedCount = results.Count(g => g.Status != GrievanceStatus.Resolved
-                                               && g.Status != GrievanceStatus.Rejected
-                                               && g.DueAt < DateTime.UtcNow)
+            CategoryId = categoryId,
+            OverdueOnly = normalizedSlaStatus == "breached",
+            SlaStatus = normalizedSlaStatus,
+            SortBy = normalizedSort,
+            SortDescending = sortDescending ?? true,
+            FromDate = fromDate,
+            ToDate = toDate,
+            Page = currentPage,
+            PageSize = currentPageSize,
+            TotalPages = totalPages,
+            Wards = wards,
+            Departments = departments,
+            Categories = categories,
+            TotalCount = totalCount,
+            OpenCount = pageResults.Count(grievance =>
+                grievance.Status is not GrievanceStatus.Resolved and not GrievanceStatus.Rejected),
+            ResolvedCount = pageResults.Count(grievance => grievance.Status == GrievanceStatus.Resolved),
+            BreachedCount = pageResults.Count(grievance =>
+                grievance.Status is not GrievanceStatus.Resolved and not GrievanceStatus.Rejected &&
+                grievance.DueAt < DateTime.UtcNow)
         };
 
         return View(vm);
@@ -141,6 +289,12 @@ public class GrievancesController : Controller
     [Authorize(Roles = "Citizen,DepartmentOfficer,Commissioner")]
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
+        if (_serviceApisEnabled)
+        {
+            var serviceViewModel = await BuildServiceDetailsAsync(id, ct);
+            return serviceViewModel is null ? NotFound() : View(serviceViewModel);
+        }
+
         var grievance = await _grievanceService.GetGrievanceByIdAsync(id, ct);
         if (grievance == null)
         {
@@ -190,8 +344,31 @@ public class GrievancesController : Controller
         return View(vm);
     }
 
+    [HttpGet("/complaint/{id:int}/attachments/{attachmentId:long}")]
+    [Authorize(Roles = "Citizen,DepartmentOfficer,Commissioner")]
+    public async Task<IActionResult> Attachment(
+        int id, long attachmentId, bool download = false, CancellationToken ct = default)
+    {
+        if (!_serviceApisEnabled)
+        {
+            return NotFound();
+        }
+
+        var attachment = await _apiClient.GetAttachmentContentAsync(id, attachmentId, download, ct);
+        if (attachment is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return download && !string.IsNullOrWhiteSpace(attachment.FileName)
+            ? File(attachment.Bytes, attachment.ContentType, attachment.FileName)
+            : File(attachment.Bytes, attachment.ContentType);
+    }
+
     // ── Phase 5 / 7: Grievance Creation ─────────────────────────────────────
-    [HttpGet]
+    [HttpGet("/Grievances/Create")]
+    [HttpGet("/citizen/report")]
     [Authorize(Roles = "Citizen")]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
@@ -200,7 +377,8 @@ public class GrievancesController : Controller
         return View(vm);
     }
 
-    [HttpPost]
+    [HttpPost("/Grievances/Create")]
+    [HttpPost("/citizen/report")]
     [Authorize(Roles = "Citizen")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CreateGrievanceViewModel vm, CancellationToken ct)
@@ -222,7 +400,7 @@ public class GrievancesController : Controller
                     new ApiCreateGrievance(
                         vm.WardId, vm.CategoryId, vm.Description, vm.IsAnonymous, photograph), ct);
                 TempData["SuccessMessage"] = $"Grievance #{created.Id} has been registered.";
-                return RedirectToAction(nameof(ServiceDetails), new { id = created.Id });
+                return RedirectToAction(nameof(Details), new { id = created.Id });
             }
             catch (HttpRequestException exception)
             {
@@ -290,13 +468,7 @@ public class GrievancesController : Controller
             return NotFound();
         }
 
-        var grievance = await _apiClient.GetGrievanceAsync(id, ct);
-        if (grievance is null)
-        {
-            return NotFound();
-        }
-
-        return View(grievance);
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     // ── Status Transition ───────────────────────────────────────────────────
@@ -305,6 +477,36 @@ public class GrievancesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateStatus(int grievanceId, GrievanceStatus newStatus, CancellationToken ct)
     {
+        if (_serviceApisEnabled)
+        {
+            var grievance = await _apiClient.GetGrievanceAsync(grievanceId, ct);
+            if (grievance is null)
+            {
+                return NotFound();
+            }
+
+            try
+            {
+                await _apiClient.UpdateGrievanceStatusAsync(
+                    grievanceId, newStatus, grievance.RowVersion, ct);
+                TempData["SuccessMessage"] = $"Grievance #{grievanceId} status updated to {newStatus}.";
+            }
+            catch (HttpRequestException exception) when (
+                exception.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden)
+            {
+                return exception.StatusCode == System.Net.HttpStatusCode.NotFound ? NotFound() : Forbid();
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception,
+                    "Grievance API rejected status update for grievance {GrievanceId}.", grievanceId);
+                TempData["ErrorMessage"] =
+                    "The status was not changed. The case may have changed since you opened it; reload and try again.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = grievanceId });
+        }
+
         var changedBy = User.Identity?.Name ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "Officer";
         var officerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (User.IsInRole("DepartmentOfficer") &&
@@ -378,6 +580,15 @@ public class GrievancesController : Controller
         return $"\"{value.Replace("\"", "\"\"").Replace("\r\n", " ").Replace("\n", " ")}\"";
     }
 
+    private async Task<IEnumerable<Department>> GetLegacyDepartmentsForCurrentUserAsync(
+        HashSet<int>? officerDepartmentIds, CancellationToken ct)
+    {
+        var departments = await _departmentService.GetAllDepartmentsAsync(ct);
+        return officerDepartmentIds is null
+            ? departments
+            : departments.Where(department => officerDepartmentIds.Contains(department.DepartmentId));
+    }
+
     private async Task PopulateDropdownsAsync(CreateGrievanceViewModel vm, CancellationToken ct)
     {
         if (_serviceApisEnabled)
@@ -398,9 +609,142 @@ public class GrievancesController : Controller
         vm.Categories = categories.Select(c => new SelectListItem($"{c.Name} (Dept: {c.Department?.Name ?? "General"}, SLA: {c.DefaultSlaHours}h)", c.CategoryId.ToString())).ToList();
     }
 
+    private async Task<GrievanceDetailsViewModel?> BuildServiceDetailsAsync(int id, CancellationToken ct)
+    {
+        var apiGrievance = await _apiClient.GetGrievanceAsync(id, ct);
+        if (apiGrievance is null)
+        {
+            return null;
+        }
+
+        var wards = await _apiClient.GetWardsAsync(ct);
+        var categories = await _apiClient.GetCategoriesAsync(ct);
+        var departments = await _apiClient.GetDepartmentsAsync(ct);
+        var grievance = ApiGrievanceMapper.ToDomain(
+            [apiGrievance], wards, categories, departments).Single();
+
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var isCommissioner = User.IsInRole("Commissioner");
+        var isStaff = isCommissioner || User.IsInRole("DepartmentOfficer");
+        ViewBag.DisplayCitizenName = grievance.IsAnonymous && currentUserId != grievance.CitizenId && !isCommissioner
+            ? "Anonymous Citizen"
+            : grievance.CitizenId;
+        ViewBag.IsServiceApiMode = true;
+
+        var apiFeedback = await _apiClient.GetFeedbackAsync(id, ct);
+        var userFeedback = apiFeedback.FirstOrDefault(feedback => feedback.CitizenId == currentUserId);
+        var history = isStaff
+            ? (await _apiClient.GetStatusHistoryAsync(id, ct))
+                .OrderBy(item => item.ChangedAtUtc)
+                .Select(item => new StatusHistory
+                {
+                    GrievanceId = id,
+                    OldStatus = item.OldStatus.HasValue ? (GrievanceStatus)item.OldStatus.Value : null,
+                    NewStatus = (GrievanceStatus)item.NewStatus,
+                    ChangedAt = item.ChangedAtUtc,
+                    ChangedBy = item.ChangedBy
+                })
+                .ToList()
+            : [];
+        if (history.Count == 0)
+        {
+            history.Add(new StatusHistory
+            {
+                GrievanceId = id,
+                NewStatus = GrievanceStatus.Submitted,
+                ChangedAt = grievance.CreatedAt,
+                ChangedBy = "System"
+            });
+        }
+
+        return new GrievanceDetailsViewModel
+        {
+            Grievance = grievance,
+            Attachments = apiGrievance.Attachments.Select(attachment =>
+                new GrievanceAttachmentViewModel(
+                    attachment.Id,
+                    attachment.FileName,
+                    attachment.ContentType,
+                    attachment.SizeBytes,
+                    attachment.CreatedAtUtc)).ToList(),
+            CanSubmitFeedback = User.IsInRole("Citizen") &&
+                grievance.Status == GrievanceStatus.Resolved &&
+                currentUserId == grievance.CitizenId &&
+                userFeedback is null,
+            CanChangeStatus = isStaff,
+            AllowedNextStatuses = GetAllowedNextStatuses(grievance.Status),
+            ExistingFeedbacks = apiFeedback.Select(feedback => new Feedback
+            {
+                FeedbackId = checked((int)feedback.Id),
+                GrievanceId = feedback.GrievanceId,
+                CitizenId = feedback.CitizenId,
+                Rating = feedback.Rating,
+                Comments = feedback.Comments,
+                CreatedAt = feedback.CreatedAtUtc
+            }).ToList(),
+            HistoryTimeline = history
+        };
+    }
+
     private async Task<IEnumerable<CivicVoice.Domain.Entities.Grievance>> SearchVisibleGrievancesAsync(
         GrievanceSearchDto searchDto, CancellationToken ct)
     {
+        if (_serviceApisEnabled)
+        {
+            var search = new ApiGrievanceSearch(
+                SearchTerm: searchDto.SearchTerm,
+                Status: searchDto.Status,
+                WardId: searchDto.WardId,
+                CategoryId: searchDto.CategoryId,
+                DepartmentId: searchDto.DepartmentId);
+            IReadOnlyList<ApiGrievance> apiGrievances;
+
+            if (User.IsInRole("Commissioner"))
+            {
+                apiGrievances = await _apiClient.GetGrievancesAsync(search, ct);
+            }
+            else if (User.IsInRole("DepartmentOfficer"))
+            {
+                var officerId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+                var departments = await _apiClient.GetMyDepartmentsAsync(ct);
+                var requestedDepartments = searchDto.DepartmentId is int selectedDepartment
+                    ? departments.Where(department => department.Id == selectedDepartment)
+                    : departments;
+                var visibleGrievances = new Dictionary<int, ApiGrievance>();
+
+                foreach (var department in requestedDepartments)
+                {
+                    var departmentGrievances = await _apiClient.GetDepartmentGrievancesAsync(
+                        department.Id, search, ct);
+                    var assignments = await _apiClient.GetDepartmentAssignmentsAsync(department.Id, ct);
+                    var assignedIds = assignments
+                        .Where(assignment => assignment.IsActive && assignment.OfficerId == officerId)
+                        .Select(assignment => assignment.GrievanceId)
+                        .ToHashSet();
+                    foreach (var grievance in departmentGrievances.Where(
+                                 grievance => assignedIds.Contains(grievance.Id)))
+                    {
+                        visibleGrievances[grievance.Id] = grievance;
+                    }
+                }
+
+                apiGrievances = visibleGrievances.Values.ToList();
+            }
+            else if (User.IsInRole("Citizen"))
+            {
+                apiGrievances = await _apiClient.GetMyGrievancesAsync(search, ct);
+            }
+            else
+            {
+                return Array.Empty<CivicVoice.Domain.Entities.Grievance>();
+            }
+
+            var wards = await _apiClient.GetWardsAsync(ct);
+            var categories = await _apiClient.GetCategoriesAsync(ct);
+            var departmentsForMapping = await _apiClient.GetDepartmentsAsync(ct);
+            return ApiGrievanceMapper.ToDomain(apiGrievances, wards, categories, departmentsForMapping);
+        }
+
         if (User.IsInRole("Commissioner"))
         {
             return await _grievanceService.SearchGrievancesAsync(searchDto, ct);

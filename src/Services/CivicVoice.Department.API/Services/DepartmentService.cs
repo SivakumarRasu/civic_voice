@@ -26,6 +26,15 @@ public sealed class DepartmentService(DepartmentDbContext db, IDistributedCache 
             .Select(x => new DepartmentResponse(x.Id, x.Name, x.Email, x.IsActive))
             .SingleOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<DepartmentResponse>> GetOfficerDepartmentsAsync(
+        string officerId, CancellationToken ct) =>
+        await db.OfficerDepartments.AsNoTracking()
+            .Where(x => x.OfficerId == officerId && x.IsActive && x.Department.IsActive)
+            .OrderBy(x => x.Department.Name)
+            .Select(x => new DepartmentResponse(
+                x.Department.Id, x.Department.Name, x.Department.Email, x.Department.IsActive))
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<CategoryResponse>> GetCategoriesAsync(CancellationToken ct) =>
         await GetCachedAsync<IReadOnlyList<CategoryResponse>>("categories:active", async () =>
             await db.Categories.AsNoTracking().Where(x => x.IsActive && x.Department.IsActive)
