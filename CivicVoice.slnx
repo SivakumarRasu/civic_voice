@@ -10,6 +10,7 @@
   <Project Path="src/Services/CivicVoice.Status.API/CivicVoice.Status.API.csproj" />
   <Project Path="src/CivicVoice.Functions/CivicVoice.Functions.csproj" />
   <Project Path="src/CivicVoice.MCP/CivicVoice.MCP.csproj" />
+  <Project Path="tools/CivicVoice.UserAdmin/CivicVoice.UserAdmin.csproj" />
   <Project Path="tests/CivicVoice.Tests/CivicVoice.Tests.csproj" />
   <Project Path="tests/CivicVoice.Service.Tests/CivicVoice.Service.Tests.csproj" />
 </Solution>

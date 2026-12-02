@@ -2,10 +2,10 @@ using Microsoft.AspNetCore.DataProtection;
 using CivicVoice.Application.Interfaces;
 using CivicVoice.Application.Services;
 using CivicVoice.Infrastructure.Data;
+using CivicVoice.Infrastructure.Identity;
 using CivicVoice.Infrastructure.Repositories;
 using CivicVoice.Web.Filters;
 using CivicVoice.Web.Services;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -82,20 +82,7 @@ builder.Services.AddDbContext<CivicVoiceDbContext>(options =>
     options.UseSqlServer(connectionString, b => b.MigrationsAssembly("CivicVoice.Infrastructure")));
 
 // 2. ASP.NET Core Identity for Role-Based Access Control
-builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
-{
-    options.Password.RequireDigit = true;
-    options.Password.RequireLowercase = true;
-    options.Password.RequireNonAlphanumeric = true;
-    options.Password.RequireUppercase = true;
-    options.Password.RequiredLength = 12;
-    options.SignIn.RequireConfirmedAccount = false;
-    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-    options.Lockout.MaxFailedAccessAttempts = 5;
-    options.Lockout.AllowedForNewUsers = true;
-})
-.AddEntityFrameworkStores<CivicVoiceDbContext>()
-.AddDefaultTokenProviders();
+builder.Services.AddCivicVoiceIdentity();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {

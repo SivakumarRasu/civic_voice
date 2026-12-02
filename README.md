@@ -70,6 +70,17 @@ Deploy all configured applications with:
 
 Do not run deployment commands unless you intend to update Azure resources.
 
+## Production user management
+
+The [`manage-users.sh`](./manage-users.sh) launcher runs the isolated .NET console administration tool. It requires Azure CLI authentication and a deliberate `MANAGE` confirmation, then reads the existing MVC and Department database secrets from Azure Container Apps without writing them to disk:
+
+```bash
+az login --use-device-code
+./manage-users.sh
+```
+
+The tool validates the approved production SQL server, database names, encryption, and certificate validation before connecting. Each account or assignment change requires a second `CONFIRM` prompt. It does not start web applications, run migrations, seed users, or deploy Azure resources. Use only for authorized production administration. See the [Development Guide](./docs/DEVELOPMENT_GUIDE.md#production-user-management) for safeguards and limitations.
+
 ## Documentation
 
 - [Development Guide](./docs/DEVELOPMENT_GUIDE.md) — supported local/cloud development and deployment workflows.

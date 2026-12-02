@@ -163,3 +163,27 @@ Or deploy all configured applications:
 ```
 
 `deploy.sh` preserves existing Azure secrets and does not source or depend on development environment variables.
+
+## Production user management
+
+Use the separate `manage-users.sh` launcher only for authorized production account administration:
+
+```bash
+az login --use-device-code
+./manage-users.sh
+```
+
+The launcher checks Azure CLI authentication, asks for `MANAGE`, clears inherited application configuration, and retrieves the existing `mvc-db` and `department-db` Container App secrets into process environment variables. The secrets are not printed or persisted to disk. The .NET 10 console validates both connection strings with `SqlConnectionStringBuilder`, requires the approved production SQL host and exact database names, and requires encryption with server-certificate validation. It refuses local or unexpected database targets.
+
+Every write—including account creation, password reset, account activation/deactivation, unlock, and department assignment—requires a separate `CONFIRM`. Passwords are read without echo, confirmed, and passed only in process memory. Identity password/role operations use the existing `UserManager`, `RoleManager`, and MVC Identity database context; no SQL hash manipulation, web host, migration, seeding, or background worker is involved. The tool requires the existing Commissioner and DepartmentOfficer roles to be initialized; it does not create roles.
+
+There is no MVC-side officer-to-department mapping in the current data model. Department membership is stored only in the Department API database using its existing `OfficerDepartmentRecord`; the console verifies the MVC Identity role before writing that database. MVC Identity writes use a database transaction. A Department assignment is one atomic write in its database, so there is no cross-database update to reconcile.
+
+Deactivation uses Identity lockout with a reserved maximal lockout end date and verifies that Identity considers the account locked. The tool refuses to deactivate the last active Commissioner. Password resets and status changes rotate the Identity security stamp, which invalidates MVC cookie sessions when the standard security-stamp validation runs. Already-issued 10-minute bearer tokens are stateless and remain valid until expiry.
+
+The tool does not write to production during builds or automated tests; tests use EF Core's isolated InMemory provider. Do not pass passwords on command lines, enable shell tracing, redirect credentials to logs, or run the console with arbitrary database settings. To build without accessing Azure:
+
+```bash
+dotnet build tools/CivicVoice.UserAdmin/CivicVoice.UserAdmin.csproj
+dotnet test CivicVoice.slnx
+```

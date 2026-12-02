@@ -1,5 +1,6 @@
 using CivicVoice.Domain.Entities;
 using CivicVoice.Domain.Enums;
+using CivicVoice.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,8 +32,7 @@ public static class DbInitializer
         if (seedDemoData)
         {
             // Identity roles are initialization writes and only run with demo seeding.
-            string[] roles = { "Citizen", "DepartmentOfficer", "Commissioner" };
-            foreach (var role in roles)
+            foreach (var role in CivicVoiceRoles.All)
             {
                 if (!await roleManager.RoleExistsAsync(role))
                 {
@@ -45,11 +45,11 @@ public static class DbInitializer
         // 3. Seed Demonstration Users
         var demoUsers = new[]
         {
-            (Email: "citizen@civicvoice.local", Role: "Citizen", DeptId: (int?)null),
-            (Email: "water_officer@civicvoice.local", Role: "DepartmentOfficer", DeptId: (int?)1),
-            (Email: "roads_officer@civicvoice.local", Role: "DepartmentOfficer", DeptId: (int?)2),
-            (Email: "sanitation_officer@civicvoice.local", Role: "DepartmentOfficer", DeptId: (int?)3),
-            (Email: "commissioner@civicvoice.local", Role: "Commissioner", DeptId: (int?)null),
+            (Email: "citizen@civicvoice.local", Role: CivicVoiceRoles.Citizen, DeptId: (int?)null),
+            (Email: "water_officer@civicvoice.local", Role: CivicVoiceRoles.DepartmentOfficer, DeptId: (int?)1),
+            (Email: "roads_officer@civicvoice.local", Role: CivicVoiceRoles.DepartmentOfficer, DeptId: (int?)2),
+            (Email: "sanitation_officer@civicvoice.local", Role: CivicVoiceRoles.DepartmentOfficer, DeptId: (int?)3),
+            (Email: "commissioner@civicvoice.local", Role: CivicVoiceRoles.Commissioner, DeptId: (int?)null),
         };
 
         foreach (var (email, role, deptId) in demoUsers)

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CivicVoice.Infrastructure.Identity;
 using CivicVoice.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -137,9 +138,9 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
-            if (!await _roleManager.RoleExistsAsync("Citizen"))
+            if (!await _roleManager.RoleExistsAsync(CivicVoiceRoles.Citizen))
             {
-                var roleResult = await _roleManager.CreateAsync(new IdentityRole("Citizen"));
+                var roleResult = await _roleManager.CreateAsync(new IdentityRole(CivicVoiceRoles.Citizen));
                 if (!roleResult.Succeeded)
                 {
                     await _userManager.DeleteAsync(user);
@@ -152,7 +153,7 @@ public class AccountController : Controller
                 }
             }
 
-            var addToRoleResult = await _userManager.AddToRoleAsync(user, "Citizen");
+            var addToRoleResult = await _userManager.AddToRoleAsync(user, CivicVoiceRoles.Citizen);
             if (!addToRoleResult.Succeeded)
             {
                 await _userManager.DeleteAsync(user);
@@ -307,17 +308,17 @@ public class AccountController : Controller
 
     private IActionResult RedirectToRoleHome(IList<string> roles)
     {
-        if (roles.Contains("Commissioner"))
+        if (roles.Contains(CivicVoiceRoles.Commissioner))
         {
             return RedirectToAction("Dashboard", "Commissioner");
         }
 
-        if (roles.Contains("DepartmentOfficer"))
+        if (roles.Contains(CivicVoiceRoles.DepartmentOfficer))
         {
             return RedirectToAction("Dashboard", "Officer");
         }
 
-        return roles.Contains("Citizen")
+        return roles.Contains(CivicVoiceRoles.Citizen)
             ? RedirectToAction("Dashboard", "Citizen")
             : RedirectToAction("Index", "Home");
     }

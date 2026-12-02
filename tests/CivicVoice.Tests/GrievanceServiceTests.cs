@@ -6,6 +6,7 @@ using CivicVoice.Domain.Enums;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
+using DomainDepartment = global::CivicVoice.Domain.Entities.Department;
 
 namespace CivicVoice.Tests;
 
@@ -40,7 +41,7 @@ public class GrievanceServiceTests
             Name = "Water Leakage",
             DefaultSlaHours = 24,
             DepartmentId = 10,
-            Department = new Department { DepartmentId = 10, Name = "Water Department", Email = "water@civic.local" }
+            Department = new DomainDepartment { DepartmentId = 10, Name = "Water Department", Email = "water@civic.local" }
         };
 
         _wardRepoMock.Setup(w => w.ExistsAsync(1, It.IsAny<CancellationToken>()))
@@ -171,7 +172,7 @@ public class GrievanceServiceTests
             Name = "Pothole Repair",
             DefaultSlaHours = 48,
             DepartmentId = 2,
-            Department = new Department { DepartmentId = 2, Name = "Roads & Infrastructure", Email = "roads@civic.local" }
+            Department = new DomainDepartment { DepartmentId = 2, Name = "Roads & Infrastructure", Email = "roads@civic.local" }
         };
 
         _wardRepoMock.Setup(w => w.ExistsAsync(2, It.IsAny<CancellationToken>()))

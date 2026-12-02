@@ -2,6 +2,7 @@ using CivicVoice.Domain.Entities;
 using CivicVoice.Infrastructure.Data;
 using CivicVoice.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using DomainDepartment = global::CivicVoice.Domain.Entities.Department;
 
 namespace CivicVoice.Tests;
 
@@ -15,7 +16,7 @@ public class AssignmentRepositoryAuthorizationTests
             .Options;
         await using var db = new CivicVoiceDbContext(options);
 
-        var department = new Department { DepartmentId = 1, Name = "Roads", Email = "roads@example.test" };
+        var department = new DomainDepartment { DepartmentId = 1, Name = "Roads", Email = "roads@example.test" };
         var ward = new Ward { WardId = 1, Name = "Central" };
         var category = new Category
         {
