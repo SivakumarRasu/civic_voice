@@ -83,7 +83,7 @@ flowchart TD
     Functions -. future event consumers .-> Bus[(Azure Service Bus)]
 ```
 
-The transactional outbox defaults to authenticated HTTP delivery and can be configured to publish to Azure Service Bus. Department and Status subscribe to their own topic subscriptions when broker configuration is provided. Local emulator setup is documented in [Codespaces setup](../CODESPACES_SETUP.md); cloud dead-letter/replay operations, alerting, and production broker verification are outstanding. Only Grievance Service performs the synchronous routing lookup; no API accesses another service database.
+The transactional outbox defaults to authenticated HTTP delivery and can be configured to publish to Azure Service Bus. Department and Status subscribe to their own topic subscriptions when broker configuration is provided. The optional local emulator is not started by the supported development launcher; see [the development guide](../DEVELOPMENT_GUIDE.md) for the supported workflow. Cloud dead-letter/replay operations, alerting, and production broker verification are outstanding. Only Grievance Service performs the synchronous routing lookup; no API accesses another service database.
 
 ## API and security boundary
 
@@ -108,4 +108,4 @@ Each service has independent EF migrations and local foreign keys only. The deta
 | MCP | 5006 | Host shell; MCP protocol is not implemented |
 | Azure Functions | 7071 | Timer-triggered Durable SLA escalation workflow; local Durable Task Scheduler required |
 
-APIs and gateway expose `/health`; API OpenAPI is available at `/openapi/v1.json` only in Development. For local startup, SQL configuration, keys, and test commands, see [Codespaces setup](../CODESPACES_SETUP.md).
+APIs and gateway expose `/health`; API OpenAPI is available at `/openapi/v1.json` only in Development. For local startup, SQL configuration, keys, and test commands, see [the development guide](../DEVELOPMENT_GUIDE.md).

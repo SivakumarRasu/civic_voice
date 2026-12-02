@@ -25,11 +25,18 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-await using (var scope = app.Services.CreateAsyncScope())
+var applyMigrations = builder.Configuration.GetValue("DatabaseInitialization:ApplyMigrations", true);
+var seedDevelopmentData = builder.Configuration.GetValue("DatabaseInitialization:SeedDevelopmentData",
+    app.Environment.IsDevelopment());
+if (applyMigrations || (app.Environment.IsDevelopment() && seedDevelopmentData))
 {
+    await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<StatusDbContext>();
-    await db.Database.MigrateAsync();
-    if (app.Environment.IsDevelopment())
+    if (applyMigrations)
+    {
+        await db.Database.MigrateAsync();
+    }
+    if (app.Environment.IsDevelopment() && seedDevelopmentData)
     {
         await db.SeedDevelopmentDataAsync();
     }

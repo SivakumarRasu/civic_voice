@@ -23,6 +23,7 @@ TestResults/
 *.trx
 *.coverage
 *.coveragexml
+coverage/
 
 ## Uploads & Secrets
 src/CivicVoice.MVC/wwwroot/uploads/*
@@ -49,3 +50,27 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
+
+# Local Azure credentials and certificates
+.civicvoice-env.sh
+.civicvoice-azure-env.sh
+.civicvoice-*.sh
+.civicvoice-dev/
+.civicvoice-run/
+*.pfx
+*.p12
+*.p7b
+*.p8
+*.pem
+*.key
+*.jks
+*.cer
+*.crt
+*.der
+secrets.json
+local.settings.json
+
+## Runtime artifacts
+*.log
+*.pid
+logs/

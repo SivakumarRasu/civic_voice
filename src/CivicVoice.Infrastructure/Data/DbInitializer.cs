@@ -12,7 +12,10 @@ namespace CivicVoice.Infrastructure.Data;
 /// </summary>
 public static class DbInitializer
 {
-    public static async Task SeedAsync(IServiceProvider serviceProvider)
+    public static async Task SeedAsync(
+        IServiceProvider serviceProvider,
+        bool applyMigrations = true,
+        bool seedDemoData = false)
     {
         using var scope = serviceProvider.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<CivicVoiceDbContext>();
@@ -20,17 +23,22 @@ public static class DbInitializer
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbInitializer");
 
-        // 1. Ensure Database Created / Migrated
-        await context.Database.MigrateAsync();
-
-        // 2. Seed Identity Roles
-        string[] roles = { "Citizen", "DepartmentOfficer", "Commissioner" };
-        foreach (var role in roles)
+        if (applyMigrations)
         {
-            if (!await roleManager.RoleExistsAsync(role))
+            await context.Database.MigrateAsync();
+        }
+
+        if (seedDemoData)
+        {
+            // Identity roles are initialization writes and only run with demo seeding.
+            string[] roles = { "Citizen", "DepartmentOfficer", "Commissioner" };
+            foreach (var role in roles)
             {
-                await roleManager.CreateAsync(new IdentityRole(role));
-                logger.LogInformation("Created Identity role: {Role}", role);
+                if (!await roleManager.RoleExistsAsync(role))
+                {
+                    await roleManager.CreateAsync(new IdentityRole(role));
+                    logger.LogInformation("Created Identity role: {Role}", role);
+                }
             }
         }
 

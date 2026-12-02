@@ -1,5 +1,6 @@
 @model CivicVoice.Web.ViewModels.LoginViewModel
 @inject IWebHostEnvironment Environment
+@inject IConfiguration Configuration
 
 @{
     ViewData["Title"] = "Account Login";
@@ -51,7 +52,7 @@
 
     <div class="auth-switch">New to CivicVoice? <a asp-action="Register">Create a citizen account</a></div>
 
-    @if (Environment.IsDevelopment())
+    @if (Environment.IsDevelopment() && Configuration.GetValue<bool>("DevelopmentFeatures:EnableQuickLogin"))
     {
         <details class="demo-access">
             <summary><i class="bi bi-stars me-1"></i> Development demo access</summary>

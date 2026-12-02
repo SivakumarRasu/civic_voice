@@ -23,7 +23,10 @@ builder.Services.AddHttpClient<IDepartmentApiClient, DepartmentApiClient>(client
 builder.Services.AddScoped<GrievanceService>();
 builder.Services.AddSingleton<IBlobAttachmentStorage, BlobAttachmentStorage>();
 builder.Services.AddSingleton<ServiceBusOutboxPublisher>();
-builder.Services.AddHostedService<OutboxDispatcher>();
+if (builder.Configuration.GetValue("BackgroundServices:EnableOutboxDispatcher", true))
+{
+    builder.Services.AddHostedService<OutboxDispatcher>();
+}
 
 var app = builder.Build();
 app.UseCivicVoiceApiInfrastructure();
@@ -31,11 +34,18 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-await using (var scope = app.Services.CreateAsyncScope())
+var applyMigrations = builder.Configuration.GetValue("DatabaseInitialization:ApplyMigrations", true);
+var seedDevelopmentData = builder.Configuration.GetValue("DatabaseInitialization:SeedDevelopmentData",
+    app.Environment.IsDevelopment());
+if (applyMigrations || (app.Environment.IsDevelopment() && seedDevelopmentData))
 {
+    await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<GrievanceDbContext>();
-    await db.Database.MigrateAsync();
-    if (app.Environment.IsDevelopment())
+    if (applyMigrations)
+    {
+        await db.Database.MigrateAsync();
+    }
+    if (app.Environment.IsDevelopment() && seedDevelopmentData)
     {
         await db.SeedDevelopmentDataAsync();
     }

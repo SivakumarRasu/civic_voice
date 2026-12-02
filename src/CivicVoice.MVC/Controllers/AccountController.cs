@@ -13,19 +13,22 @@ public class AccountController : Controller
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly ILogger<AccountController> _logger;
     private readonly IWebHostEnvironment _environment;
+    private readonly IConfiguration _configuration;
 
     public AccountController(
         SignInManager<IdentityUser> signInManager,
         UserManager<IdentityUser> userManager,
         RoleManager<IdentityRole> roleManager,
         ILogger<AccountController> logger,
-        IWebHostEnvironment environment)
+        IWebHostEnvironment environment,
+        IConfiguration configuration)
     {
         _signInManager = signInManager;
         _userManager = userManager;
         _roleManager = roleManager;
         _logger = logger;
         _environment = environment;
+        _configuration = configuration;
     }
 
     [HttpGet]
@@ -80,7 +83,8 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> QuickLogin(string? role, string? returnUrl = null)
     {
-        if (!_environment.IsDevelopment())
+        var enabled = _configuration.GetValue<bool>("DevelopmentFeatures:EnableQuickLogin");
+        if (!_environment.IsDevelopment() || !enabled)
         {
             return NotFound();
         }

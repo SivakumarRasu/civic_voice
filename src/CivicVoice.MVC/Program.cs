@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using CivicVoice.Application.Interfaces;
 using CivicVoice.Application.Services;
 using CivicVoice.Infrastructure.Data;
@@ -6,8 +7,60 @@ using CivicVoice.Web.Filters;
 using CivicVoice.Web.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
+// Persistent Data Protection for Azure deployment
+// Azure Container Apps reverse proxy configuration
+if (builder.Configuration.GetValue<bool>("ReverseProxy:Enabled"))
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders =
+            ForwardedHeaders.XForwardedFor |
+            ForwardedHeaders.XForwardedProto;
+
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        options.ForwardLimit = 1;
+    });
+}
+// Persistent and encrypted Data Protection for Azure
+var dataProtectionConnection =
+    builder.Configuration["DataProtection:BlobConnectionString"];
+
+var certificateBase64 =
+    builder.Configuration["DataProtection:CertificateBase64"];
+
+var certificatePassword =
+    builder.Configuration["DataProtection:CertificatePassword"];
+
+var dataProtection = builder.Services
+    .AddDataProtection()
+    .SetApplicationName(builder.Configuration["DataProtection:ApplicationName"] ?? "CivicVoice");
+
+if (!string.IsNullOrWhiteSpace(dataProtectionConnection))
+{
+    if (string.IsNullOrWhiteSpace(certificateBase64) ||
+        string.IsNullOrWhiteSpace(certificatePassword))
+    {
+        throw new InvalidOperationException(
+            "Data Protection encryption certificate is missing.");
+    }
+
+    var certificate = X509CertificateLoader.LoadPkcs12(
+        Convert.FromBase64String(certificateBase64),
+        certificatePassword,
+        X509KeyStorageFlags.EphemeralKeySet);
+
+    dataProtection
+        .PersistKeysToAzureBlobStorage(
+            dataProtectionConnection,
+            "civicvoice-dataprotection",
+            "keys.xml")
+        .ProtectKeysWithCertificate(certificate);
+}
 builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -93,16 +146,29 @@ builder.Services.AddControllersWithViews(options =>
 });
 
 var app = builder.Build();
+if (app.Configuration.GetValue<bool>("ReverseProxy:Enabled"))
+{
+    app.UseForwardedHeaders();
+}
 
 // 8. Automatic Database Migration and Demonstration Data Seeding
-try
+var applyMigrations = builder.Configuration.GetValue("DatabaseInitialization:ApplyMigrations", true);
+var seedDevelopmentData = builder.Configuration.GetValue("DatabaseInitialization:SeedDevelopmentData",
+    builder.Environment.IsDevelopment());
+if (applyMigrations || seedDevelopmentData)
 {
-    await DbInitializer.SeedAsync(app.Services);
-}
-catch (Exception ex)
-{
-    var logger = app.Services.GetRequiredService<ILogger<Program>>();
-    logger.LogError(ex, "An error occurred during database migration or seeding.");
+    try
+    {
+        await DbInitializer.SeedAsync(
+            app.Services,
+            applyMigrations,
+            app.Environment.IsDevelopment() && seedDevelopmentData);
+    }
+    catch (Exception ex)
+    {
+        var logger = app.Services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "An error occurred during database migration or seeding.");
+    }
 }
 
 // 9. HTTP Pipeline Configuration
